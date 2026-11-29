@@ -167,11 +167,15 @@ function parseLines(text){
     const tm=line.match(/\b([01]?\d|2[0-3])\s*[:hH.]\s*([0-5]\d)\b/);
     if(!tm)return;
     const horario=normTime(tm[1]+':'+tm[2]);
-    let rest=line.replace(tm[0],' ');
-    rest=rest.replace(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g,m=>{const y=+m.split('/')[2];const yy=y<100?(y>30?1900+y:2000+y):y;return ' __AGE'+(new Date().getFullYear()-yy)+' '});
+    /* tudo antes do horário é sujeira da leitura; depois de "anos" também */
+    let rest=line.slice(line.indexOf(tm[0])+tm[0].length);
+    let forte=false;
+    const an=rest.match(/(\d{1,3})\s*[\/\\|.,]?\s*anos?(?![A-Za-zÀ-ÿ])/i);
     let idade='';
-    const am=rest.match(/__AGE(\d{1,3})/)||rest.match(/\b(\d{1,3})\s*(anos|a)?\b/i);
-    if(am){const n=+am[1];if(n>0&&n<=120)idade=String(n)}
+    if(an){const n=+an[1];if(n>0&&n<=120){idade=String(n);forte=true}rest=rest.slice(0,an.index)+' '+an[1]+' '}
+    rest=rest.replace(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g,m=>{const y=+m.split('/')[2];const yy=y<100?(y>30?1900+y:2000+y):y;return ' __AGE'+(new Date().getFullYear()-yy)+' '});
+    if(!idade){const am=rest.match(/__AGE(\d{1,3})/);if(am){idade=am[1];forte=true}}
+    if(!idade){const nums=rest.match(/\d{2,3}/g);if(nums){const n=+nums[nums.length-1];if(n>0&&n<=120)idade=String(n)}}
     rest=rest.replace(/__AGE\d+/g,' ').replace(/\d+\s*(anos|ano|a)?(?![A-Za-zÀ-ÿ])/gi,' ');
     /* o nome é o trecho entre separadores (- – —) com mais letras */
     const seg=rest.split(/[-–—:;,]/).map(x=>x.trim()).sort((a,b)=>(b.match(/[A-Za-zÀ-ÿ]/g)||[]).length-(a.match(/[A-Za-zÀ-ÿ]/g)||[]).length)[0]||'';
@@ -184,7 +188,7 @@ function parseLines(text){
     const nome=toks.join(' ');
     if(!nome||nome.length<4||NOISE.test(nome))return;
     const pretty=nome.toLowerCase().replace(/(^|\s)(\S)/g,(m,a,b)=>a+b.toUpperCase()).split(' ').map(w=>CONN.includes(w.toLowerCase())?w.toLowerCase():w).join(' ');
-    out.push({horario,nome:pretty,idade,duvida:!idade||nome.split(' ').length<2});
+    out.push({horario,nome:pretty,idade,forte,duvida:!idade||nome.split(' ').length<2});
   });
   return out;
 }
@@ -198,16 +202,16 @@ $('#btnRead').addEventListener('click',async()=>{
     if(!worker){setRead('Carregando o leitor de texto (só demora na primeira vez)…');
       worker=await Tesseract.createWorker('por',1,{logger:m=>{if(m.status==='recognizing text'&&reading&&curTry)setRead(`Lendo a lista (tentativa ${curTry} de 3)… ${Math.round(m.progress*100)}%`)}});}
     /* três jeitos de ler; fica com o que achar mais pacientes completos */
-    const tries=[['contraste','6'],['cinza','6'],['cinza','11']];
+    const tries=[['cinza','6'],['contraste','6'],['cinza','11']];
     let best=[],bestScore=-1;
     for(let i=0;i<tries.length&&!stopFlag;i++){
       curTry=i+1;setRead(`Lendo a lista (tentativa ${curTry} de 3)…`);
       const canvas=await prepImage(photoFile,tries[i][0]);
       await worker.setParameters({tessedit_pageseg_mode:tries[i][1],preserve_interword_spaces:'1'});
       const got=parseLines((await worker.recognize(canvas)).data.text||'');
-      const score=got.reduce((n,r)=>n+(r.idade?2:1)+(r.duvida?0:1),0);
+      const score=got.reduce((n,r)=>n+1+(r.idade?1:0)+(r.forte?2:0)+(r.duvida?0:1),0);
       if(score>bestScore){best=got;bestScore=score}
-      if(got.length&&got.every(r=>r.idade&&!r.duvida))break;
+      if(got.length&&got.every(r=>r.forte&&!r.duvida))break;
     }
     curTry=0;
     if(stopFlag){setRead('Leitura interrompida.');return}
