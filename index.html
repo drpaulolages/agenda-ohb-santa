@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#71b5e3">
+<title>Agenda OHB Santa Lucia</title>
+<link rel="icon" type="image/svg+xml" href="assets/icone-idoso.svg">
+<link rel="apple-touch-icon" href="assets/icone-idoso.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>
+html{-webkit-text-size-adjust:100%}
+body{margin:0}
+img{max-width:100%}
+
+/* Layout: modelo PLOUG. Barra da marca no topo, faixa de resumo do fluxo, depois a lista do dia em ordem de horário, uma linha por paciente com as três etapas */
+:root{
+  --brand:#71b5e3; --brand-deep:#3f6ead; --slate:#5a6e8c; --hsl-red:#8c1c24;
+  --bg:#f4f8fb; --surface:#ffffff; --ink:#1c2a3a; --muted:#5a6e8c; --line:#d6e2ec;
+  --accent:#3f6ead; --accent-soft:#e4eff9; --on-accent:#ffffff;
+  --ok:#1f7a4d; --ok-soft:#e2f3ea; --warn:#a8620a; --warn-soft:#fbefdc; --bad:#b3261e; --bad-soft:#fbe4e2;
+  --idle:#5a6e8c; --idle-soft:#eef2f7;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-head:"IBM Plex Sans Condensed","IBM Plex Sans",system-ui,sans-serif;
+  --f-num:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#101a24; --surface:#172634; --ink:#e3edf5; --muted:#9fb3c8; --line:#2a3d50;
+  --accent:#71b5e3; --accent-soft:#1b3a55; --on-accent:#0d1924;
+  --ok:#5cc98f; --ok-soft:#14322a; --warn:#e8a64a; --warn-soft:#3a2a12; --bad:#f08b83; --bad-soft:#3d1a18;
+  --idle:#a9bdd6; --idle-soft:#1e2c3c; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#101a24; --surface:#172634; --ink:#e3edf5; --muted:#9fb3c8; --line:#2a3d50;
+  --accent:#71b5e3; --accent-soft:#1b3a55; --on-accent:#0d1924;
+  --ok:#5cc98f; --ok-soft:#14322a; --warn:#e8a64a; --warn-soft:#3a2a12; --bad:#f08b83; --bad-soft:#3d1a18;
+  --idle:#a9bdd6; --idle-soft:#1e2c3c; color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45}
+h1,h2,h3{font-family:var(--f-head);margin:0;line-height:1.2;text-wrap:balance}
+.num{font-family:var(--f-num);font-variant-numeric:tabular-nums}
+.lbl{font-size:.72rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600}
+button{font:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* barra da marca */
+.brandbar{position:relative;background:var(--brand);overflow:hidden;margin-top:calc(-1 * env(safe-area-inset-top,0px));padding-top:env(safe-area-inset-top,0px)}
+.brandbar::after{content:"";position:absolute;right:-60px;top:-40px;width:340px;height:220px;background:var(--slate);border-radius:0 0 0 100%;opacity:.9}
+.brandbar .in{position:relative;z-index:1;max-width:1080px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
+.lockup{display:flex;align-items:center;gap:12px}
+.lockup .sym{height:64px;width:auto;display:block}
+.lk-text{display:grid;gap:6px}
+.lockup .word{height:30px;width:auto;display:block}
+.lockup h1{color:#fff;font-size:1rem;letter-spacing:.26em;text-transform:uppercase;font-weight:600}
+.partner{background:#fff;border-radius:10px;padding:8px 12px;box-shadow:0 2px 8px rgba(20,40,70,.2);display:block}
+.partner img{height:34px;width:auto;display:block}
+@media (max-width:600px){.lockup .sym{height:50px}.lockup .word{height:24px}.brandbar::after{display:none}.partner img{height:26px}}
+
+.wrap{max-width:1080px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:18px 48px;display:grid;gap:16px}
+.dayline{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.dayline h2{font-size:1.35rem}
+.dayline .meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--muted);font-size:.88rem}
+.tag{display:inline-block;background:var(--idle-soft);color:var(--idle);font-size:.75rem;font-weight:600;padding:2px 9px;border-radius:99px}
+.tag.live{background:var(--ok-soft);color:var(--ok)}
+.tag.stale{background:var(--warn-soft);color:var(--warn)}
+
+/* resumo */
+.summary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+@media (max-width:820px){.summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:460px){.summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.chip{display:grid;gap:2px;text-align:left;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);border-left-width:5px;color:var(--ink)}
+.chip .name{font-weight:600;font-size:.85rem;color:var(--muted)}
+.chip .val{font-size:1.5rem;line-height:1.1}
+.chip .cat{font-size:.78rem;color:var(--muted)}
+.chip[aria-pressed="true"]{box-shadow:0 0 0 2px var(--accent)}
+.chip.st-idle{border-left-color:var(--idle)} .chip.st-wait{border-left-color:var(--warn)} .chip.st-ready{border-left-color:var(--accent)} .chip.st-done{border-left-color:var(--ok)}
+.chip.st-avg{border-left-color:var(--slate);cursor:default}
+
+/* lista */
+.list{display:grid;gap:8px}
+.row{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:6px 14px;align-items:center;border-left:5px solid var(--idle)}
+.row.st-wait{border-left-color:var(--warn)} .row.st-ready{border-left-color:var(--accent)} .row.st-done{border-left-color:var(--ok)}
+.row.late{background:linear-gradient(90deg,var(--bad-soft),var(--surface) 40%)}
+.time{font-size:1.2rem;font-weight:600}
+.who{min-width:0;display:grid;gap:2px}
+.who .nm{font-weight:600;font-size:1.02rem;overflow-wrap:anywhere}
+.who .sub{font-size:.84rem;color:var(--muted);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.who .sub .wait{font-weight:600}
+.who .sub .wait.late{color:var(--bad)}
+.steps{display:flex;gap:6px}
+.step{display:grid;justify-items:center;gap:1px;min-width:92px;padding:7px 8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:.8rem;font-weight:600;line-height:1.2}
+.step .t{font-family:var(--f-num);font-size:.78rem;font-weight:500;color:var(--muted)}
+.step:disabled{cursor:not-allowed;opacity:.45}
+.step.done{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.step.done .t{color:var(--ok)}
+.step.next{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.step.next .t{color:var(--on-accent);opacity:.85}
+.step.confirm{background:var(--bad-soft);border-color:var(--bad);color:var(--bad)}
+.step.confirm .t{color:var(--bad)}
+@media (max-width:760px){
+  .row{grid-template-columns:56px minmax(0,1fr)}
+  .steps{grid-column:1 / -1}
+  .step{flex:1;min-width:0}
+}
+.st-pill{font-size:.74rem;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--idle-soft);color:var(--idle)}
+.st-pill.st-wait{background:var(--warn-soft);color:var(--warn)} .st-pill.st-ready{background:var(--accent-soft);color:var(--accent)} .st-pill.st-done{background:var(--ok-soft);color:var(--ok)}
+
+.empty{background:var(--surface);border:1px dashed var(--line);border-radius:10px;padding:28px 18px;text-align:center;color:var(--muted);display:grid;gap:6px;justify-items:center}
+.empty h3{color:var(--ink);font-size:1.05rem}
+.note{font-size:.85rem;color:var(--muted)}
+.banner{background:var(--warn-soft);border-left:4px solid var(--warn);padding:9px 13px;border-radius:6px;font-size:.88rem}
+footer{font-size:.8rem;color:var(--muted)}
+
+/* nova agenda */
+.btn{border-radius:8px;padding:8px 14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:600}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.danger{background:var(--bad);border-color:var(--bad);color:#fff}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:grid;gap:14px}
+.panel h3{font-size:1.1rem}
+.pick{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.pick label.file{display:inline-flex;align-items:center;gap:8px;border:2px dashed var(--accent);color:var(--accent);background:var(--accent-soft);border-radius:10px;padding:12px 16px;font-weight:600;cursor:pointer}
+.pick label.file:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.pick input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.thumb{max-height:120px;max-width:100%;border-radius:6px;border:1px solid var(--line);display:block}
+.field{display:grid;gap:4px}
+.field input{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.status{font-size:.9rem;color:var(--muted)}
+.status.err{color:var(--bad);font-weight:600}
+.review-wrap{overflow-x:auto}
+table.review{border-collapse:collapse;width:100%;min-width:420px;font-size:.92rem}
+table.review th{text-align:left;font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:4px 6px;border-bottom:1px solid var(--line)}
+table.review td{padding:4px 6px;border-bottom:1px solid var(--line)}
+table.review input{font:inherit;width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+table.review input.t{width:80px;font-family:var(--f-num)}
+table.review input.a{width:64px;font-family:var(--f-num)}
+table.review input.flag{border-color:var(--warn);background:var(--warn-soft)}
+table.review .rm{border:none;background:none;color:var(--bad);font-weight:600;padding:6px}
+.warnbox{background:var(--warn-soft);border-left:4px solid var(--warn);padding:9px 13px;border-radius:6px;font-size:.88rem}
+@media (prefers-reduced-motion:no-preference){.step,.row{transition:background .2s,border-color .2s}}
+</style>
+</head>
+<body>
+<header class="brandbar">
+  <div class="in">
+    <div class="lockup">
+      <img class="sym" src="assets/ploug-simbolo.png" alt="">
+      <div class="lk-text">
+        <img class="word" src="assets/ploug-nome.png" alt="PLOUG">
+        <h1>Agenda do dia</h1>
+      </div>
+    </div>
+    <span class="partner"><img src="assets/logo-santalucia.png" alt="Hospital Santa Lucia"></span>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <section class="panel" id="loginPanel" hidden aria-labelledby="lg-h" style="max-width:420px">
+    <h3 id="lg-h">Entrar na agenda</h3>
+    <p class="note" style="margin:0">Use o login da equipe. Neste aparelho você só precisa entrar uma vez.</p>
+    <form id="loginForm" style="display:grid;gap:10px">
+      <div class="field"><label class="lbl" for="lgEmail">E-mail</label><input type="email" id="lgEmail" autocomplete="username" required></div>
+      <div class="field"><label class="lbl" for="lgPass">Senha</label><input type="password" id="lgPass" autocomplete="current-password" required></div>
+      <div class="actions"><button type="submit" class="btn primary" id="btnLogin">Entrar</button><span class="status" id="lgStatus" aria-live="polite"></span></div>
+    </form>
+  </section>
+  <div class="banner" id="cfgMissing" hidden>Esta agenda ainda não está ligada ao banco de dados. Falta preencher o arquivo firebase-config.js.</div>
+  <div id="app" hidden style="display:grid;gap:16px">
+  <div class="dayline" id="appTop">
+    <h2 id="dayTitle">Agenda de hoje</h2>
+    <div class="meta"><span class="tag" id="exTag" hidden>Dados de exemplo</span><span class="tag" id="syncTag">Conectando…</span><button type="button" class="btn primary" id="btnNew" hidden>Nova agenda do dia</button></div>
+  </div>
+
+  <section class="panel" id="newPanel" hidden aria-labelledby="np-h">
+    <div class="dayline"><h3 id="np-h">Nova agenda do dia</h3><button type="button" class="btn" id="btnCancel">Fechar</button></div>
+    <div class="pick">
+      <label class="file" for="photo">Fotografar ou escolher a foto da lista<input type="file" id="photo" accept="image/jpeg,image/png,image/webp,image/heic,image/*"></label>
+      <img class="thumb" id="thumb" alt="Foto escolhida" hidden>
+      <div class="field"><label class="lbl" for="dayDate">Data da agenda</label><input type="date" id="dayDate"></div>
+    </div>
+    <div class="actions"><button type="button" class="btn primary" id="btnRead" disabled>Ler a lista</button><button type="button" class="btn" id="btnStop" hidden>Parar</button><span class="status" id="readStatus" aria-live="polite">Tire a foto com a folha inteira no quadro, reta e bem iluminada.</span></div>
+    <div id="review" hidden style="display:grid;gap:10px">
+      <p class="note" style="margin:0">Confira os dados lidos. Corrija o que estiver errado, remova linhas que não são pacientes e acrescente quem faltou. Campos em amarelo merecem atenção.</p>
+      <div class="review-wrap"><table class="review"><thead><tr><th>Horário</th><th>Nome</th><th>Idade</th><th></th></tr></thead><tbody id="revBody"></tbody></table></div>
+      <div class="actions"><button type="button" class="btn" id="btnAddRow">Acrescentar paciente</button></div>
+      <div class="warnbox" id="replaceWarn">Publicar apaga a agenda que está na tela agora, com todas as marcações, e coloca esta no lugar para toda a equipe.</div>
+      <div class="actions"><button type="button" class="btn danger" id="btnPublish">Publicar agenda</button><span class="status" id="pubStatus" aria-live="polite"></span></div>
+    </div>
+  </section>
+
+  <div class="banner" id="banner" hidden></div>
+
+  <section class="summary" id="summary" aria-label="Resumo do fluxo">
+    <button type="button" class="chip st-idle" data-f="idle" aria-pressed="false"><span class="name">Não chegaram</span><span class="val num" id="c-idle">0</span><span class="cat">agendados</span></button>
+    <button type="button" class="chip st-wait" data-f="wait" aria-pressed="false"><span class="name">Na recepção</span><span class="val num" id="c-wait">0</span><span class="cat">aguardam enfermagem</span></button>
+    <button type="button" class="chip st-ready" data-f="ready" aria-pressed="false"><span class="name">Liberados</span><span class="val num" id="c-ready">0</span><span class="cat">aguardam o médico</span></button>
+    <button type="button" class="chip st-done" data-f="done" aria-pressed="false"><span class="name">Chamados</span><span class="val num" id="c-done">0</span><span class="cat">em consulta ou atendidos</span></button>
+    <div class="chip st-avg"><span class="name">Espera média</span><span class="val num" id="c-avg">—</span><span class="cat">da chegada até ser chamado</span></div>
+  </section>
+
+  <section class="list" id="list" aria-live="polite">
+    <div class="empty" id="empty"><h3>Carregando a agenda…</h3><p class="note">A lista do dia aparece aqui assim que for carregada.</p></div>
+  </section>
+
+  <footer style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><span>Cada toque registra o horário e aparece na hora para toda a equipe. Toque de novo numa etapa marcada para desfazer.</span><button type="button" class="btn" id="btnLogout">Sair</button></footer>
+  </div>
+</div>
+
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.0/dist/tesseract.min.js"></script>
+<script src="firebase-config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

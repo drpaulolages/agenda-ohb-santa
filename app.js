@@ -1,0 +1,233 @@
+(function(){
+'use strict';
+const $=s=>document.querySelector(s);
+const STEPS=[['chegou','Chegou'],['liberado','Liberado'],['chamado','Chamado']];
+const LATE_MIN=30;
+let rows=[], filter=null, db=null, pending={}, armed=null, armTimer=null, meta={}, unsubs=[];
+
+const hhmm=iso=>{if(!iso)return '';const d=new Date(iso);return d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})};
+const mins=(a,b)=>Math.max(0,Math.round((b-a)/60000));
+const fmtMin=m=>m<60?`${m} min`:`${Math.floor(m/60)}h${String(m%60).padStart(2,'0')}`;
+function state(p){if(p.chamado)return 'done';if(p.liberado)return 'ready';if(p.chegou)return 'wait';return 'idle'}
+const ST_TXT={idle:'Agendado',wait:'Aguardando enfermagem',ready:'Aguardando médico',done:'Chamado'};
+
+function waitInfo(p,now){
+  const s=state(p);
+  if(s==='wait'){const m=mins(new Date(p.chegou),now);return {txt:`na recepção há ${fmtMin(m)}`,late:m>=LATE_MIN}}
+  if(s==='ready'){const m=mins(new Date(p.liberado),now);return {txt:`liberado há ${fmtMin(m)}`,late:m>=LATE_MIN}}
+  if(s==='done'&&p.chegou){const m=mins(new Date(p.chegou),new Date(p.chamado));return {txt:`esperou ${fmtMin(m)} no total`,late:false}}
+  return null;
+}
+
+function render(){
+  const now=new Date();
+  const counts={idle:0,wait:0,ready:0,done:0};let tot=0,n=0;
+  rows.forEach(p=>{counts[state(p)]++;if(p.chegou&&p.chamado){tot+=mins(new Date(p.chegou),new Date(p.chamado));n++}});
+  Object.keys(counts).forEach(k=>$('#c-'+k).textContent=counts[k]);
+  $('#c-avg').textContent=n?fmtMin(Math.round(tot/n)):'—';
+  document.querySelectorAll('#summary [data-f]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.f===filter)));
+  const list=$('#list');list.textContent='';
+  const shown=rows.filter(p=>!filter||state(p)===filter);
+  if(!rows.length){list.appendChild(emptyBox('Nenhum paciente na agenda de hoje','Toque em "Nova agenda do dia" e fotografe a lista impressa.'));return}
+  if(!shown.length){list.appendChild(emptyBox('Ninguém nesta etapa agora','Toque no mesmo resumo de novo para ver a lista inteira.'));return}
+  shown.forEach(p=>list.appendChild(rowEl(p,now)));
+}
+function emptyBox(h,t){const d=document.createElement('div');d.className='empty';const a=document.createElement('h3');a.textContent=h;const b=document.createElement('p');b.className='note';b.textContent=t;d.append(a,b);return d}
+
+function rowEl(p,now){
+  const s=state(p),w=waitInfo(p,now);
+  const r=document.createElement('article');r.className='row st-'+s+(w&&w.late?' late':'');
+  const t=document.createElement('div');t.className='time num';t.textContent=p.horario||'--:--';
+  const who=document.createElement('div');who.className='who';
+  const nm=document.createElement('div');nm.className='nm';nm.textContent=p.nome||'(sem nome)';
+  const sub=document.createElement('div');sub.className='sub';
+  const age=document.createElement('span');age.textContent=p.idade!=null&&p.idade!==''?`${p.idade} anos`:'idade não informada';
+  const pill=document.createElement('span');pill.className='st-pill st-'+s;pill.textContent=ST_TXT[s];
+  sub.append(age,pill);
+  if(w){const ws=document.createElement('span');ws.className='wait'+(w.late?' late':'');ws.textContent=w.txt;sub.appendChild(ws)}
+  who.append(nm,sub);
+  const steps=document.createElement('div');steps.className='steps';
+  STEPS.forEach(([k,label],i)=>{
+    const b=document.createElement('button');b.type='button';b.className='step';
+    const done=!!p[k];const prevOk=i===0||!!p[STEPS[i-1][0]];const nextDone=i<2&&!!p[STEPS[i+1][0]];
+    const key=p.id+':'+k;
+    const l=document.createElement('span');const tt=document.createElement('span');tt.className='t';
+    if(armed===key){b.classList.add('confirm');l.textContent='Desfazer?';tt.textContent='toque de novo'}
+    else if(done){b.classList.add('done');l.textContent=label;tt.textContent=hhmm(p[k])}
+    else{l.textContent=label;tt.textContent=prevOk?'tocar':'—';if(prevOk)b.classList.add('next')}
+    b.append(l,tt);
+    b.disabled=!!pending[p.id]||(!done&&!prevOk)||(done&&nextDone);
+    b.title=done&&nextDone?'Desfaça a etapa seguinte primeiro':'';
+    b.setAttribute('aria-label',`${label}: ${p.nome}${done?' às '+hhmm(p[k]):''}`);
+    b.addEventListener('click',()=>onStep(p,k,done,key));
+    steps.appendChild(b);
+  });
+  r.append(t,who,steps);return r;
+}
+
+async function onStep(p,k,done,key){
+  if(!db)return;
+  if(done&&armed!==key){armed=key;clearTimeout(armTimer);armTimer=setTimeout(()=>{armed=null;render()},4000);render();return}
+  armed=null;clearTimeout(armTimer);
+  pending[p.id]=true;render();
+  try{await db.collection('pacientes').doc(p.id).update({[k]:done?null:new Date().toISOString()})}
+  catch(e){showBanner(e&&e.code==='permission-denied'?'Sua sessão expirou. Toque em "Sair" e entre de novo.':'Não foi possível salvar agora. Confira a internet e tente de novo.')}
+  finally{delete pending[p.id];render()}
+}
+function showBanner(t){const b=$('#banner');b.textContent=t;b.hidden=!t}
+document.querySelectorAll('#summary [data-f]').forEach(b=>b.addEventListener('click',()=>{filter=filter===b.dataset.f?null:b.dataset.f;render()}));
+
+function setSync(kind){const t=$('#syncTag');t.className='tag'+(kind==='live'?' live':kind==='stale'?' stale':'');t.textContent=kind==='live'?'Ao vivo':kind==='stale'?'Sem conexão: dados podem estar desatualizados':'Conectando…'}
+function applyMeta(){
+  $('#exTag').hidden=!meta.exemplo;
+  if(meta.data){const d=new Date(meta.data+'T12:00:00');$('#dayTitle').textContent='Agenda de '+d.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})}
+  else $('#dayTitle').textContent='Agenda de hoje';
+}
+
+function subscribe(){
+  unsubs.forEach(u=>u());unsubs=[];
+  setSync('');
+  unsubs.push(db.collection('pacientes').orderBy('horario').onSnapshot({includeMetadataChanges:true},snap=>{
+    rows=snap.docs.map(d=>Object.assign({id:d.id},d.data()));
+    setSync(snap.metadata.fromCache?'stale':'live');showBanner('');
+    render();
+  },()=>{setSync('stale');showBanner('A conexão com a agenda caiu. Recarregue a página.')}));
+  unsubs.push(db.collection('agenda').doc('dia').onSnapshot(s=>{meta=s.exists?s.data():{};applyMeta()},()=>{}));
+}
+
+/* ---------- login ---------- */
+function boot(){
+  const cfg=window.FIREBASE_CONFIG;
+  if(!cfg||!cfg.apiKey||typeof firebase==='undefined'){$('#cfgMissing').hidden=false;return}
+  firebase.initializeApp(cfg);
+  db=firebase.firestore();
+  try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
+  firebase.auth().onAuthStateChanged(u=>{
+    $('#loginPanel').hidden=!!u;$('#app').hidden=!u;
+    if(u){subscribe();$('#btnNew').hidden=false}
+    else{unsubs.forEach(f=>f());unsubs=[];rows=[]}
+  });
+}
+$('#loginForm').addEventListener('submit',async e=>{
+  e.preventDefault();const st=$('#lgStatus');st.className='status';st.textContent='Entrando…';$('#btnLogin').disabled=true;
+  try{await firebase.auth().signInWithEmailAndPassword($('#lgEmail').value.trim(),$('#lgPass').value);st.textContent=''}
+  catch(err){st.className='status err';st.textContent=/wrong-password|invalid-credential|user-not-found|invalid-email/.test(err&&err.code||'')?'E-mail ou senha incorretos.':'Não foi possível entrar. Confira a internet e tente de novo.'}
+  finally{$('#btnLogin').disabled=false}
+});
+$('#btnLogout').addEventListener('click',()=>firebase.auth().signOut());
+
+/* ---------- nova agenda pela foto ---------- */
+let photoFile=null, revRows=[], worker=null, reading=false, stopFlag=false;
+const todayISO=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+const normTime=v=>{const m=String(v||'').trim().match(/^(\d{1,2})\s*[:hH.]\s*(\d{2})?/);if(!m)return '';const h=+m[1],mi=+(m[2]||0);if(h>23||mi>59)return '';return `${String(h).padStart(2,'0')}:${String(mi).padStart(2,'0')}`};
+const normAge=v=>{const n=parseInt(String(v??'').replace(/\D/g,''),10);return isNaN(n)||n>120?'':String(n)};
+
+$('#btnNew').addEventListener('click',()=>{const p=$('#newPanel');p.hidden=false;$('#dayDate').value=$('#dayDate').value||todayISO();p.scrollIntoView({block:'start',behavior:'smooth'})});
+$('#btnCancel').addEventListener('click',()=>{stopFlag=true;$('#newPanel').hidden=true});
+$('#photo').addEventListener('change',e=>{
+  photoFile=e.target.files&&e.target.files[0]||null;
+  const th=$('#thumb');if(photoFile){th.src=URL.createObjectURL(photoFile);th.hidden=false}else th.hidden=true;
+  $('#btnRead').disabled=!photoFile;setRead('Foto pronta. Toque em "Ler a lista".');
+});
+function setRead(t,err){const s=$('#readStatus');s.textContent=t;s.className='status'+(err?' err':'')}
+
+/* tons de cinza, contraste e largura boa para o leitor de texto */
+async function prepImage(file){
+  const bmp=await createImageBitmap(file);
+  const sc=Math.min(2.5,2200/bmp.width);
+  const c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);
+  const g=c.getContext('2d');g.drawImage(bmp,0,0,c.width,c.height);
+  const im=g.getImageData(0,0,c.width,c.height),d=im.data;
+  let sum=0;for(let i=0;i<d.length;i+=4){const y=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];d[i]=y;sum+=y}
+  const mean=sum/(d.length/4);
+  for(let i=0;i<d.length;i+=4){let y=(d[i]-mean)*1.6+150;y=y<0?0:y>255?255:y;d[i]=d[i+1]=d[i+2]=y}
+  g.putImageData(im,0,0);
+  return c;
+}
+
+const NOISE=/^(paciente|nome|hor[aá]rio|idade|data|agenda|m[eé]dic|dr\.?|dra\.?|conv[eê]nio|tel|telefone|prontu[aá]rio|p[aá]gina|total|hospital|santa|lucia|ambulat)/i;
+function parseLines(text){
+  const out=[];
+  text.split(/\n+/).forEach(raw=>{
+    let line=raw.replace(/[|_]/g,' ').replace(/\s+/g,' ').trim();
+    if(line.length<4)return;
+    const tm=line.match(/\b([01]?\d|2[0-3])\s*[:hH.]\s*([0-5]\d)\b/);
+    if(!tm)return;
+    const horario=normTime(tm[1]+':'+tm[2]);
+    let rest=line.replace(tm[0],' ');
+    rest=rest.replace(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g,m=>{const y=+m.split('/')[2];const yy=y<100?(y>30?1900+y:2000+y):y;return ' __AGE'+(new Date().getFullYear()-yy)+' '});
+    let idade='';
+    const am=rest.match(/__AGE(\d{1,3})/)||rest.match(/\b(\d{1,3})\s*(anos|a)?\b/i);
+    if(am){const n=+am[1];if(n>0&&n<=120)idade=String(n)}
+    const nome=rest.replace(/__AGE\d+/g,' ').replace(/\b\d+\s*(anos|a)?\b/gi,' ').replace(/[^A-Za-zÀ-ÿ' .-]/g,' ').replace(/\s+/g,' ').trim()
+      .split(' ').filter(w=>w.length>1).join(' ');
+    if(!nome||nome.length<4||NOISE.test(nome))return;
+    const pretty=nome.toLowerCase().replace(/(^|\s)(\S)/g,(m,a,b)=>a+b.toUpperCase()).replace(/\b(Da|De|Do|Das|Dos|E)\b/g,s=>s.toLowerCase());
+    out.push({horario,nome:pretty,idade,duvida:!idade||nome.split(' ').length<2});
+  });
+  return out;
+}
+
+$('#btnRead').addEventListener('click',async()=>{
+  if(!photoFile||reading)return;
+  if(typeof Tesseract==='undefined'){setRead('O leitor de texto não carregou. Confira a internet e recarregue a página.',true);return}
+  reading=true;stopFlag=false;$('#btnRead').disabled=true;$('#btnStop').hidden=false;
+  setRead('Preparando a foto…');
+  try{
+    const canvas=await prepImage(photoFile);
+    if(!worker){setRead('Carregando o leitor de texto (só demora na primeira vez)…');
+      worker=await Tesseract.createWorker('por',1,{logger:m=>{if(m.status==='recognizing text'&&reading)setRead(`Lendo a lista… ${Math.round(m.progress*100)}%`)}});
+      await worker.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1'});}
+    setRead('Lendo a lista…');
+    const res=await worker.recognize(canvas);
+    if(stopFlag){setRead('Leitura interrompida.');return}
+    revRows=parseLines(res.data.text||'');
+    revRows.sort((a,b)=>(a.horario||'99').localeCompare(b.horario||'99'));
+    if(!revRows.length){setRead('Não encontrei pacientes com horário nesta foto. Tente outra, mais perto, reta e bem iluminada, ou acrescente à mão.',true);revRows=[];renderReview();$('#review').hidden=false;return}
+    setRead(`Encontrei ${revRows.length} pacientes. Confira abaixo.`);
+    renderReview();$('#review').hidden=false;
+  }catch(e){setRead('Não foi possível ler esta foto. Tente outra imagem.',true)}
+  finally{reading=false;$('#btnRead').disabled=!photoFile;$('#btnStop').hidden=true}
+});
+$('#btnStop').addEventListener('click',()=>{stopFlag=true;setRead('Parando…')});
+
+function renderReview(){
+  const tb=$('#revBody');tb.textContent='';
+  revRows.forEach((r,i)=>{
+    const tr=document.createElement('tr');
+    const mk=(cls,key,ph,mode)=>{const td=document.createElement('td');const inp=document.createElement('input');inp.className=cls;inp.value=r[key];inp.placeholder=ph;inp.id=`rev-${key}-${i}`;if(mode)inp.inputMode=mode;inp.setAttribute('aria-label',ph);
+      if(!r[key]||(r.duvida&&key==='nome'))inp.classList.add('flag');
+      inp.addEventListener('input',()=>{r[key]=inp.value;inp.classList.toggle('flag',!inp.value.trim())});td.appendChild(inp);return td};
+    const tdx=document.createElement('td');const rm=document.createElement('button');rm.type='button';rm.className='rm';rm.textContent='Remover';rm.addEventListener('click',()=>{revRows.splice(i,1);renderReview()});tdx.appendChild(rm);
+    tr.append(mk('t','horario','08:00','numeric'),mk('','nome','Nome do paciente'),mk('a','idade','idade','numeric'),tdx);
+    tb.appendChild(tr);
+  });
+  $('#replaceWarn').hidden=!rows.length;
+}
+$('#btnAddRow').addEventListener('click',()=>{revRows.push({horario:'',nome:'',idade:'',duvida:false});renderReview();$('#review').hidden=false;const n=$('#revBody').lastElementChild?.querySelector('input');n&&n.focus()});
+
+$('#btnPublish').addEventListener('click',async()=>{
+  const clean=revRows.map(r=>({horario:normTime(r.horario),nome:String(r.nome||'').trim(),idade:normAge(r.idade)})).filter(r=>r.nome);
+  const ps=$('#pubStatus');
+  if(!clean.length){ps.textContent='Não há pacientes para publicar.';ps.className='status err';return}
+  const bad=clean.filter(r=>!r.horario).length;
+  if(bad){ps.textContent=`${bad} paciente(s) sem horário válido. Use o formato 08:00.`;ps.className='status err';return}
+  const btn=$('#btnPublish');btn.disabled=true;ps.className='status';ps.textContent='Publicando…';
+  try{
+    const old=await db.collection('pacientes').get();
+    const batch=db.batch();
+    old.forEach(d=>batch.delete(d.ref));
+    const stamp=Date.now().toString(36);
+    clean.forEach((r,i)=>batch.set(db.collection('pacientes').doc(`${stamp}-${String(i).padStart(3,'0')}`),{horario:r.horario,nome:r.nome,idade:r.idade===''?null:Number(r.idade),chegou:null,liberado:null,chamado:null}));
+    batch.set(db.collection('agenda').doc('dia'),{data:$('#dayDate').value||todayISO(),exemplo:false,publicadaEm:new Date().toISOString()});
+    await batch.commit();
+    ps.textContent='';$('#newPanel').hidden=true;$('#review').hidden=true;revRows=[];photoFile=null;$('#photo').value='';$('#thumb').hidden=true;$('#btnRead').disabled=true;
+    setRead('Tire a foto com a folha inteira no quadro, reta e bem iluminada.');filter=null;
+    window.scrollTo({top:0,behavior:'smooth'});
+  }catch(e){ps.className='status err';ps.textContent='Não foi possível publicar. Confira a internet e tente de novo.'}
+  finally{btn.disabled=false}
+});
+
+setInterval(()=>{if(rows.length&&!armed)render()},30000);
+boot();
+})();
