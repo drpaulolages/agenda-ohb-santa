@@ -117,7 +117,7 @@ $('#loginForm').addEventListener('submit',async e=>{
 $('#btnLogout').addEventListener('click',()=>firebase.auth().signOut());
 
 /* ---------- nova agenda pela foto ---------- */
-let photoFile=null, revRows=[], worker=null, reading=false, stopFlag=false;
+let photoFile=null, revRows=[], worker=null, reading=false, stopFlag=false, curTry=0;
 const todayISO=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 const normTime=v=>{const m=String(v||'').trim().match(/^(\d{1,2})\s*[:hH.]\s*(\d{2})?/);if(!m)return '';const h=+m[1],mi=+(m[2]||0);if(h>23||mi>59)return '';return `${String(h).padStart(2,'0')}:${String(mi).padStart(2,'0')}`};
 const normAge=v=>{const n=parseInt(String(v??'').replace(/\D/g,''),10);return isNaN(n)||n>120?'':String(n)};
@@ -131,16 +131,28 @@ $('#photo').addEventListener('change',e=>{
 });
 function setRead(t,err){const s=$('#readStatus');s.textContent=t;s.className='status'+(err?' err':'')}
 
-/* tons de cinza, contraste e largura boa para o leitor de texto */
-async function prepImage(file){
+/* prepara a foto: limita o tamanho (o iPhone recusa telas muito grandes) e, no modo "contraste", corrige sombra e brilho */
+async function prepImage(file,mode){
   const bmp=await createImageBitmap(file);
-  const sc=Math.min(3,3200/bmp.width);
+  let sc=Math.min(3,3000/bmp.width);
+  const MAXPX=9e6;if(bmp.width*sc*bmp.height*sc>MAXPX)sc=Math.sqrt(MAXPX/(bmp.width*bmp.height));
   const c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);
   const g=c.getContext('2d');g.drawImage(bmp,0,0,c.width,c.height);
-  const im=g.getImageData(0,0,c.width,c.height),d=im.data;
-  let sum=0;for(let i=0;i<d.length;i+=4){const y=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];d[i]=y;sum+=y}
-  const mean=sum/(d.length/4);
-  for(let i=0;i<d.length;i+=4){let y=(d[i]-mean)*1.6+150;y=y<0?0:y>255?255:y;d[i]=d[i+1]=d[i+2]=y}
+  const im=g.getImageData(0,0,c.width,c.height),d=im.data,W=c.width,H=c.height;
+  const y=new Float32Array(W*H);
+  for(let i=0,j=0;i<d.length;i+=4,j++)y[j]=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];
+  let out=y;
+  if(mode==='contraste'){
+    /* limiar adaptativo: compara cada ponto com a média da vizinhança, o que anula a sombra e o reflexo da tela */
+    const I=new Float64Array((W+1)*(H+1));
+    for(let r=0;r<H;r++){let row=0;for(let x=0;x<W;x++){row+=y[r*W+x];I[(r+1)*(W+1)+x+1]=I[r*(W+1)+x+1]+row}}
+    const R=Math.max(8,Math.round(W/40));out=new Float32Array(W*H);
+    for(let r=0;r<H;r++){const y0=Math.max(0,r-R),y1=Math.min(H,r+R+1);
+      for(let x=0;x<W;x++){const x0=Math.max(0,x-R),x1=Math.min(W,x+R+1);
+        const m=(I[y1*(W+1)+x1]-I[y0*(W+1)+x1]-I[y1*(W+1)+x0]+I[y0*(W+1)+x0])/((y1-y0)*(x1-x0));
+        out[r*W+x]=y[r*W+x]<m*0.88?0:255}}
+  }
+  for(let i=0,j=0;i<d.length;i+=4,j++)d[i]=d[i+1]=d[i+2]=out[j];
   g.putImageData(im,0,0);
   return c;
 }
@@ -151,6 +163,7 @@ function parseLines(text){
   text.split(/\n+/).forEach(raw=>{
     let line=raw.replace(/[|_]/g,' ').replace(/\s+/g,' ').trim();
     if(line.length<4)return;
+    line=line.replace(/(^|\s)([0-9OoIlS]{1,2})\s*([:hH.])\s*([0-9OoIlS]{2})(?=\D|$)/,(m,a,h,sep,mi)=>{const f=t=>t.replace(/[Oo]/g,'0').replace(/[Il]/g,'1').replace(/S/g,'5');return a+f(h)+':'+f(mi)});
     const tm=line.match(/\b([01]?\d|2[0-3])\s*[:hH.]\s*([0-5]\d)\b/);
     if(!tm)return;
     const horario=normTime(tm[1]+':'+tm[2]);
@@ -182,14 +195,23 @@ $('#btnRead').addEventListener('click',async()=>{
   reading=true;stopFlag=false;$('#btnRead').disabled=true;$('#btnStop').hidden=false;
   setRead('Preparando a foto…');
   try{
-    const canvas=await prepImage(photoFile);
     if(!worker){setRead('Carregando o leitor de texto (só demora na primeira vez)…');
-      worker=await Tesseract.createWorker('por',1,{logger:m=>{if(m.status==='recognizing text'&&reading)setRead(`Lendo a lista… ${Math.round(m.progress*100)}%`)}});
-      await worker.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1'});}
-    setRead('Lendo a lista…');
-    const res=await worker.recognize(canvas);
+      worker=await Tesseract.createWorker('por',1,{logger:m=>{if(m.status==='recognizing text'&&reading&&curTry)setRead(`Lendo a lista (tentativa ${curTry} de 3)… ${Math.round(m.progress*100)}%`)}});}
+    /* três jeitos de ler; fica com o que achar mais pacientes completos */
+    const tries=[['contraste','6'],['cinza','6'],['cinza','11']];
+    let best=[],bestScore=-1;
+    for(let i=0;i<tries.length&&!stopFlag;i++){
+      curTry=i+1;setRead(`Lendo a lista (tentativa ${curTry} de 3)…`);
+      const canvas=await prepImage(photoFile,tries[i][0]);
+      await worker.setParameters({tessedit_pageseg_mode:tries[i][1],preserve_interword_spaces:'1'});
+      const got=parseLines((await worker.recognize(canvas)).data.text||'');
+      const score=got.reduce((n,r)=>n+(r.idade?2:1)+(r.duvida?0:1),0);
+      if(score>bestScore){best=got;bestScore=score}
+      if(got.length&&got.every(r=>r.idade&&!r.duvida))break;
+    }
+    curTry=0;
     if(stopFlag){setRead('Leitura interrompida.');return}
-    revRows=parseLines(res.data.text||'');
+    revRows=best;
     revRows.sort((a,b)=>(a.horario||'99').localeCompare(b.horario||'99'));
     if(!revRows.length){setRead('Não encontrei pacientes com horário nesta foto. Tente outra, mais perto, reta e bem iluminada, ou acrescente à mão.',true);revRows=[];renderReview();$('#review').hidden=false;return}
     setRead(`Encontrei ${revRows.length} pacientes. Confira abaixo.`);
