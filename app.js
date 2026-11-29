@@ -134,7 +134,7 @@ function setRead(t,err){const s=$('#readStatus');s.textContent=t;s.className='st
 /* tons de cinza, contraste e largura boa para o leitor de texto */
 async function prepImage(file){
   const bmp=await createImageBitmap(file);
-  const sc=Math.min(2.5,2200/bmp.width);
+  const sc=Math.min(3,3200/bmp.width);
   const c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);
   const g=c.getContext('2d');g.drawImage(bmp,0,0,c.width,c.height);
   const im=g.getImageData(0,0,c.width,c.height),d=im.data;
@@ -159,10 +159,18 @@ function parseLines(text){
     let idade='';
     const am=rest.match(/__AGE(\d{1,3})/)||rest.match(/\b(\d{1,3})\s*(anos|a)?\b/i);
     if(am){const n=+am[1];if(n>0&&n<=120)idade=String(n)}
-    const nome=rest.replace(/__AGE\d+/g,' ').replace(/\b\d+\s*(anos|a)?\b/gi,' ').replace(/[^A-Za-zÀ-ÿ' .-]/g,' ').replace(/\s+/g,' ').trim()
-      .split(' ').filter(w=>w.length>1).join(' ');
+    rest=rest.replace(/__AGE\d+/g,' ').replace(/\d+\s*(anos|ano|a)?(?![A-Za-zÀ-ÿ])/gi,' ');
+    /* o nome é o trecho entre separadores (- – —) com mais letras */
+    const seg=rest.split(/[-–—:;,]/).map(x=>x.trim()).sort((a,b)=>(b.match(/[A-Za-zÀ-ÿ]/g)||[]).length-(a.match(/[A-Za-zÀ-ÿ]/g)||[]).length)[0]||'';
+    const CONN=['da','de','do','das','dos','e'];
+    let toks=seg.replace(/[^A-Za-zÀ-ÿ']/g,' ').split(/\s+/).filter(Boolean);
+    /* descarta sujeira curta da leitura (ex.: "Oo", "Pd") e conectivos soltos nas pontas */
+    toks=toks.filter(w=>w.length>=3||CONN.includes(w.toLowerCase()));
+    while(toks.length&&CONN.includes(toks[0].toLowerCase()))toks.shift();
+    while(toks.length&&CONN.includes(toks[toks.length-1].toLowerCase()))toks.pop();
+    const nome=toks.join(' ');
     if(!nome||nome.length<4||NOISE.test(nome))return;
-    const pretty=nome.toLowerCase().replace(/(^|\s)(\S)/g,(m,a,b)=>a+b.toUpperCase()).replace(/\b(Da|De|Do|Das|Dos|E)\b/g,s=>s.toLowerCase());
+    const pretty=nome.toLowerCase().replace(/(^|\s)(\S)/g,(m,a,b)=>a+b.toUpperCase()).split(' ').map(w=>CONN.includes(w.toLowerCase())?w.toLowerCase():w).join(' ');
     out.push({horario,nome:pretty,idade,duvida:!idade||nome.split(' ').length<2});
   });
   return out;
@@ -224,7 +232,7 @@ $('#btnPublish').addEventListener('click',async()=>{
     ps.textContent='';$('#newPanel').hidden=true;$('#review').hidden=true;revRows=[];photoFile=null;$('#photo').value='';$('#thumb').hidden=true;$('#btnRead').disabled=true;
     setRead('Tire a foto com a folha inteira no quadro, reta e bem iluminada.');filter=null;
     window.scrollTo({top:0,behavior:'smooth'});
-  }catch(e){ps.className='status err';ps.textContent='Não foi possível publicar. Confira a internet e tente de novo.'}
+  }catch(e){ps.className='status err';const c=(e&&e.code)||'';ps.textContent=c==='permission-denied'?'O banco recusou a gravação. No Firebase, confira se as regras do Firestore foram publicadas. (erro: permission-denied)':(c==='not-found'||c==='failed-precondition')?'O banco de dados ainda não foi criado no Firebase. Crie o Firestore e tente de novo. (erro: '+c+')':'Não foi possível publicar. Confira a internet e tente de novo.'+(c?' (erro: '+c+')':'')}
   finally{btn.disabled=false}
 });
 
