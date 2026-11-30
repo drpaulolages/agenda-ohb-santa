@@ -44,6 +44,7 @@ function rowEl(p,now){
   const age=document.createElement('span');age.textContent=p.idade!=null&&p.idade!==''?`${p.idade} anos`:'idade não informada';
   const pill=document.createElement('span');pill.className='st-pill st-'+s;pill.textContent=ST_TXT[s];
   sub.append(age);
+  if(p.telefone){const tl=document.createElement('a');tl.className='fone';tl.href='tel:'+String(p.telefone).replace(/[^0-9+]/g,'');tl.textContent=p.telefone;sub.appendChild(tl)}
   if(p.tipo){const tp=document.createElement('span');tp.className='tipo';tp.textContent=p.tipo;sub.appendChild(tp)}
   if(p.convenio){const cv=document.createElement('span');cv.className='conv';cv.textContent=p.convenio;sub.appendChild(cv)}
   sub.appendChild(pill);
@@ -161,6 +162,7 @@ async function prepImage(file,mode){
 }
 
 const TIPOS=['1ª vez','2ª vez','Seguimento'];
+const fmtFone=d=>{d=String(d||'').replace(/\D/g,'');if(d.length===11)return `(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}`;if(d.length===10)return `(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`;if(d.length===9)return `${d.slice(0,5)}-${d.slice(5)}`;if(d.length===8)return `${d.slice(0,4)}-${d.slice(4)}`;return d};
 const CONN=['da','de','do','das','dos','e'];
 const titleCase=t=>t.toLowerCase().replace(/(^|\s)(\S)/g,(m,a,b)=>a+b.toUpperCase()).split(' ').map(w=>CONN.includes(w.toLowerCase())?w.toLowerCase():w).join(' ');
 /* convênios comuns; a chave é o nome sem acento e sem espaço */
@@ -180,11 +182,16 @@ function parseLines(text){
     /* tudo antes do horário é sujeira da leitura; depois de "anos" também */
     let rest=line.slice(line.indexOf(tm[0])+tm[0].length);
     let forte=false;
+    /* telefone: (31) 99999-9999, 31 9999-9999, 99999 9999… tirado da linha antes de ler a idade */
+    let telefone='';
+    const ph=rest.match(/(\(?\d{2}\)?[\s.-]*)?9?\s*\d{4}[\s.-]?\d{4}(?!\d)/);
+    if(ph){const dg=ph[0].replace(/\D/g,'');if(dg.length>=8&&dg.length<=11){telefone=fmtFone(dg);rest=rest.slice(0,ph.index)+' - '+rest.slice(ph.index+ph[0].length)}}
     /* tipo de consulta: 1ª vez, 2ª vez ou seguimento (lido e tirado da linha antes da idade) */
     let tipo='';
-    const tv=rest.match(/(^|[^0-9A-Za-zÀ-ÿ])([12])\s*[ªaº°o]?\s*\.?\s*vez(?![A-Za-zÀ-ÿ])/i)||rest.match(/(^|[^A-Za-zÀ-ÿ])(primeira|segunda)\s+vez(?![A-Za-zÀ-ÿ])/i);
-    if(tv){tipo=/^(1|primeira)$/i.test(tv[2])?'1ª vez':'2ª vez';rest=rest.slice(0,tv.index)+tv[1]+' '+rest.slice(tv.index+tv[0].length)}
-    else{const sg=rest.match(/(^|[^A-Za-zÀ-ÿ])(seguimento|acompanhamento|seg\.)(?![A-Za-zÀ-ÿ])/i);if(sg){tipo='Seguimento';rest=rest.slice(0,sg.index)+sg[1]+' '+rest.slice(sg.index+sg[0].length)}}
+    /* tolera erros comuns da leitura: "1º", "1°", "1a", "1*", "lª", "12 vez" (o ª lido como 2) e "consulta" no lugar de "vez" */
+    const tv=rest.match(/(^|[^0-9A-Za-zÀ-ÿ])([12lI])(\2|2)?\s*[ªaº°o*?.]?\s*\.?\s*(vez|vcz|ves|consulta)(?![A-Za-zÀ-ÿ])/i)||rest.match(/(^|[^A-Za-zÀ-ÿ])(primeir[ao]|segund[ao])\s+(vez|consulta)(?![A-Za-zÀ-ÿ])/i);
+    if(tv){tipo=/^(1|l|i|primeir[ao])$/i.test(tv[2])?'1ª vez':'2ª vez';rest=rest.slice(0,tv.index)+tv[1]+' '+rest.slice(tv.index+tv[0].length)}
+    else{const sg=rest.match(/(^|[^A-Za-zÀ-ÿ])(segu[a-zà-ÿ]{3,9}|acompanhamento|seg\.)(?![A-Za-zÀ-ÿ])/i);if(sg){tipo='Seguimento';rest=rest.slice(0,sg.index)+sg[1]+' '+rest.slice(sg.index+sg[0].length)}}
     const an=rest.match(/(\d{1,3})\s*[\/\\|.,]?\s*anos?(?![A-Za-zÀ-ÿ])/i);
     let idade='';
     let after='';
@@ -210,7 +217,7 @@ function parseLines(text){
     if(!convOk&&all.length)convenio=titleCase(all[all.length-1]);
     if(!nome||nome.length<4||NOISE.test(nome))return;
     const pretty=titleCase(nome);
-    out.push({horario,nome:pretty,idade,convenio,convOk,tipo,forte,duvida:!idade||nome.split(' ').length<2});
+    out.push({horario,nome:pretty,idade,convenio,convOk,tipo,telefone,forte,duvida:!idade||nome.split(' ').length<2});
   });
   return out;
 }
@@ -255,18 +262,18 @@ function renderReview(){
       [['','—'],...TIPOS.map(t=>[t,t])].forEach(([v,l])=>{const o=document.createElement('option');o.value=v;o.textContent=l;sel.appendChild(o)});
       sel.value=r.tipo||'';sel.addEventListener('change',()=>{r.tipo=sel.value});td.appendChild(sel);return td};
     const mk=(cls,key,ph,mode)=>{const td=document.createElement('td');const inp=document.createElement('input');inp.className=cls;inp.value=r[key];inp.placeholder=ph;inp.id=`rev-${key}-${i}`;if(mode)inp.inputMode=mode;inp.setAttribute('aria-label',ph);
-      if(key==='convenio'?(r.convenio&&r.convOk===false):(!r[key]||(r.duvida&&key==='nome')))inp.classList.add('flag');
-      inp.addEventListener('input',()=>{r[key]=inp.value;inp.classList.toggle('flag',key!=='convenio'&&!inp.value.trim())});td.appendChild(inp);return td};
+      if(key==='telefone'?false:key==='convenio'?(r.convenio&&r.convOk===false):(!r[key]||(r.duvida&&key==='nome')))inp.classList.add('flag');
+      inp.addEventListener('input',()=>{r[key]=inp.value;inp.classList.toggle('flag',key!=='convenio'&&key!=='telefone'&&!inp.value.trim())});td.appendChild(inp);return td};
     const tdx=document.createElement('td');const rm=document.createElement('button');rm.type='button';rm.className='rm';rm.textContent='Remover';rm.addEventListener('click',()=>{revRows.splice(i,1);renderReview()});tdx.appendChild(rm);
-    tr.append(mk('t','horario','08:00','numeric'),mk('','nome','Nome do paciente'),mk('a','idade','idade','numeric'),mk('c','convenio','Convênio'),mkTipo(),tdx);
+    tr.append(mk('t','horario','08:00','numeric'),mk('','nome','Nome do paciente'),mk('a','idade','idade','numeric'),mk('f','telefone','Telefone','tel'),mk('c','convenio','Convênio'),mkTipo(),tdx);
     tb.appendChild(tr);
   });
   $('#replaceWarn').hidden=!rows.length;
 }
-$('#btnAddRow').addEventListener('click',()=>{revRows.push({horario:'',nome:'',idade:'',convenio:'',convOk:true,tipo:'',duvida:false});renderReview();$('#review').hidden=false;const n=$('#revBody').lastElementChild?.querySelector('input');n&&n.focus()});
+$('#btnAddRow').addEventListener('click',()=>{revRows.push({horario:'',nome:'',idade:'',convenio:'',convOk:true,tipo:'',telefone:'',duvida:false});renderReview();$('#review').hidden=false;const n=$('#revBody').lastElementChild?.querySelector('input');n&&n.focus()});
 
 $('#btnPublish').addEventListener('click',async()=>{
-  const clean=revRows.map(r=>({horario:normTime(r.horario),nome:String(r.nome||'').trim(),idade:normAge(r.idade),convenio:String(r.convenio||'').trim(),tipo:TIPOS.includes(r.tipo)?r.tipo:''})).filter(r=>r.nome);
+  const clean=revRows.map(r=>({horario:normTime(r.horario),nome:String(r.nome||'').trim(),idade:normAge(r.idade),convenio:String(r.convenio||'').trim(),tipo:TIPOS.includes(r.tipo)?r.tipo:'',telefone:String(r.telefone||'').replace(/\D/g,'').length>=8?fmtFone(r.telefone):String(r.telefone||'').trim()})).filter(r=>r.nome);
   const ps=$('#pubStatus');
   if(!clean.length){ps.textContent='Não há pacientes para publicar.';ps.className='status err';return}
   const bad=clean.filter(r=>!r.horario).length;
@@ -277,7 +284,7 @@ $('#btnPublish').addEventListener('click',async()=>{
     const batch=db.batch();
     old.forEach(d=>batch.delete(d.ref));
     const stamp=Date.now().toString(36);
-    clean.forEach((r,i)=>batch.set(db.collection('pacientes').doc(`${stamp}-${String(i).padStart(3,'0')}`),{horario:r.horario,nome:r.nome,idade:r.idade===''?null:Number(r.idade),convenio:r.convenio||null,tipo:r.tipo||null,chegou:null,liberado:null,chamado:null}));
+    clean.forEach((r,i)=>batch.set(db.collection('pacientes').doc(`${stamp}-${String(i).padStart(3,'0')}`),{horario:r.horario,nome:r.nome,idade:r.idade===''?null:Number(r.idade),convenio:r.convenio||null,tipo:r.tipo||null,telefone:r.telefone||null,chegou:null,liberado:null,chamado:null}));
     batch.set(db.collection('agenda').doc('dia'),{data:$('#dayDate').value||todayISO(),exemplo:false,publicadaEm:new Date().toISOString()});
     await batch.commit();
     ps.textContent='';$('#newPanel').hidden=true;$('#review').hidden=true;revRows=[];photoFile=null;$('#photo').value='';$('#thumb').hidden=true;$('#btnRead').disabled=true;
