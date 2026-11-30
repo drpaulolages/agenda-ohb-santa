@@ -43,7 +43,9 @@ function rowEl(p,now){
   const sub=document.createElement('div');sub.className='sub';
   const age=document.createElement('span');age.textContent=p.idade!=null&&p.idade!==''?`${p.idade} anos`:'idade não informada';
   const pill=document.createElement('span');pill.className='st-pill st-'+s;pill.textContent=ST_TXT[s];
-  sub.append(age,pill);
+  sub.append(age);
+  if(p.convenio){const cv=document.createElement('span');cv.className='conv';cv.textContent=p.convenio;sub.appendChild(cv)}
+  sub.appendChild(pill);
   if(w){const ws=document.createElement('span');ws.className='wait'+(w.late?' late':'');ws.textContent=w.txt;sub.appendChild(ws)}
   who.append(nm,sub);
   const steps=document.createElement('div');steps.className='steps';
@@ -157,11 +159,17 @@ async function prepImage(file,mode){
   return c;
 }
 
+const CONN=['da','de','do','das','dos','e'];
+const titleCase=t=>t.toLowerCase().replace(/(^|\s)(\S)/g,(m,a,b)=>a+b.toUpperCase()).split(' ').map(w=>CONN.includes(w.toLowerCase())?w.toLowerCase():w).join(' ');
+/* convênios comuns; a chave é o nome sem acento e sem espaço */
+const CONVS=[['unimed','Unimed'],['bradesco','Bradesco Saúde'],['sulamerica','SulAmérica'],['amil','Amil'],['cassi','Cassi'],['geap','Geap'],['hapvida','Hapvida'],['notredame','NotreDame Intermédica'],['intermedica','NotreDame Intermédica'],['portoseguro','Porto Seguro'],['goldencross','Golden Cross'],['mediservice','Mediservice'],['postalsaude','Postal Saúde'],['saudecaixa','Saúde Caixa'],['petrobras','Petrobras'],['careplus','Care Plus'],['omint','Omint'],['allianz','Allianz'],['prevent','Prevent Senior'],['assefaz','Assefaz'],['capesesp','Capesesp'],['ipsemg','Ipsemg'],['iamspe','Iamspe'],['planserv','Planserv'],['fusex','FUSEx'],['sus','SUS'],['particular','Particular'],['cortesia','Cortesia']];
+const convKey=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z]/g,'');
+function knownConv(t){const k=convKey(t);if(!k)return '';const hit=CONVS.find(([c])=>c.length<=5?k===c:k.startsWith(c));return hit?hit[1]:''}
 const NOISE=/^(paciente|nome|hor[aá]rio|idade|data|agenda|m[eé]dic|dr\.?|dra\.?|conv[eê]nio|tel|telefone|prontu[aá]rio|p[aá]gina|total|hospital|santa|lucia|ambulat)/i;
 function parseLines(text){
   const out=[];
   text.split(/\n+/).forEach(raw=>{
-    let line=raw.replace(/[|_]/g,' ').replace(/\s+/g,' ').trim();
+    let line=raw.replace(/_/g,' ').replace(/\|/g,' - ').replace(/\s+/g,' ').trim();
     if(line.length<4)return;
     line=line.replace(/(^|\s)([0-9OoIlS]{1,2})\s*([:hH.])\s*([0-9OoIlS]{2})(?=\D|$)/,(m,a,h,sep,mi)=>{const f=t=>t.replace(/[Oo]/g,'0').replace(/[Il]/g,'1').replace(/S/g,'5');return a+f(h)+':'+f(mi)});
     const tm=line.match(/\b([01]?\d|2[0-3])\s*[:hH.]\s*([0-5]\d)\b/);
@@ -172,23 +180,30 @@ function parseLines(text){
     let forte=false;
     const an=rest.match(/(\d{1,3})\s*[\/\\|.,]?\s*anos?(?![A-Za-zÀ-ÿ])/i);
     let idade='';
-    if(an){const n=+an[1];if(n>0&&n<=120){idade=String(n);forte=true}rest=rest.slice(0,an.index)+' '+an[1]+' '}
+    let after='';
+    if(an){const n=+an[1];if(n>0&&n<=120){idade=String(n);forte=true}after=rest.slice(an.index+an[0].length);rest=rest.slice(0,an.index)+' '+an[1]+' '}
     rest=rest.replace(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g,m=>{const y=+m.split('/')[2];const yy=y<100?(y>30?1900+y:2000+y):y;return ' __AGE'+(new Date().getFullYear()-yy)+' '});
     if(!idade){const am=rest.match(/__AGE(\d{1,3})/);if(am){idade=am[1];forte=true}}
     if(!idade){const nums=rest.match(/\d{2,3}/g);if(nums){const n=+nums[nums.length-1];if(n>0&&n<=120)idade=String(n)}}
     rest=rest.replace(/__AGE\d+/g,' ').replace(/\d+\s*(anos|ano|a)?(?![A-Za-zÀ-ÿ])/gi,' ');
-    /* o nome é o trecho entre separadores (- – —) com mais letras */
-    const seg=rest.split(/[-–—:;,]/).map(x=>x.trim()).sort((a,b)=>(b.match(/[A-Za-zÀ-ÿ]/g)||[]).length-(a.match(/[A-Za-zÀ-ÿ]/g)||[]).length)[0]||'';
-    const CONN=['da','de','do','das','dos','e'];
-    let toks=seg.replace(/[^A-Za-zÀ-ÿ']/g,' ').split(/\s+/).filter(Boolean);
-    /* descarta sujeira curta da leitura (ex.: "Oo", "Pd") e conectivos soltos nas pontas */
-    toks=toks.filter(w=>w.length>=3||CONN.includes(w.toLowerCase()));
-    while(toks.length&&CONN.includes(toks[0].toLowerCase()))toks.shift();
-    while(toks.length&&CONN.includes(toks[toks.length-1].toLowerCase()))toks.pop();
-    const nome=toks.join(' ');
+    /* cada trecho entre separadores (- – — : ; , |) vira um candidato; o primeiro é o nome, o convênio é reconhecido pela lista ou é o último trecho */
+    const clean=t=>{let k=t.replace(/[^A-Za-zÀ-ÿ']/g,' ').split(/\s+/).filter(Boolean).filter(w=>w.length>=3||CONN.includes(w.toLowerCase()));
+      while(k.length&&CONN.includes(k[0].toLowerCase()))k.shift();while(k.length&&CONN.includes(k[k.length-1].toLowerCase()))k.pop();return k.join(' ')};
+    const SEP=/[-–—:;,|]/;
+    const before=rest.split(SEP).map(clean).filter(x=>x.length>=3);
+    const later=after.replace(/\d+/g,' ').split(SEP).map(clean).filter(x=>x.length>=3);
+    let convenio='',convOk=false;
+    /* procura o convênio palavra a palavra (1 a 3 palavras seguidas) e tira do trecho onde estava */
+    /* começa pelo fim da linha, onde o convênio costuma ficar, para não confundir com o nome */
+    const segs=[...before,...later].map(t=>t.split(' '));
+    for(let si=segs.length-1;si>=0&&!convOk;si--){const w=segs[si];
+      for(let i=0;i<w.length&&!convOk;i++)for(let n=3;n>=1&&!convOk;n--){if(i+n>w.length)continue;const hit=knownConv(w.slice(i,i+n).join(' '));if(hit){convenio=hit;convOk=true;w.splice(i,n);while(w.length&&/^(sa[uú]de|plano|seguros?)$/i.test(w[i]||''))w.splice(i,1)}}}
+    const all=segs.map(w=>w.join(' ').trim()).filter(x=>x.length>=3&&!/^(sa[uú]de|plano)$/i.test(x));
+    const nome=all.shift()||'';
+    if(!convOk&&all.length)convenio=titleCase(all[all.length-1]);
     if(!nome||nome.length<4||NOISE.test(nome))return;
-    const pretty=nome.toLowerCase().replace(/(^|\s)(\S)/g,(m,a,b)=>a+b.toUpperCase()).split(' ').map(w=>CONN.includes(w.toLowerCase())?w.toLowerCase():w).join(' ');
-    out.push({horario,nome:pretty,idade,forte,duvida:!idade||nome.split(' ').length<2});
+    const pretty=titleCase(nome);
+    out.push({horario,nome:pretty,idade,convenio,convOk,forte,duvida:!idade||nome.split(' ').length<2});
   });
   return out;
 }
@@ -230,18 +245,18 @@ function renderReview(){
   revRows.forEach((r,i)=>{
     const tr=document.createElement('tr');
     const mk=(cls,key,ph,mode)=>{const td=document.createElement('td');const inp=document.createElement('input');inp.className=cls;inp.value=r[key];inp.placeholder=ph;inp.id=`rev-${key}-${i}`;if(mode)inp.inputMode=mode;inp.setAttribute('aria-label',ph);
-      if(!r[key]||(r.duvida&&key==='nome'))inp.classList.add('flag');
-      inp.addEventListener('input',()=>{r[key]=inp.value;inp.classList.toggle('flag',!inp.value.trim())});td.appendChild(inp);return td};
+      if(key==='convenio'?(r.convenio&&r.convOk===false):(!r[key]||(r.duvida&&key==='nome')))inp.classList.add('flag');
+      inp.addEventListener('input',()=>{r[key]=inp.value;inp.classList.toggle('flag',key!=='convenio'&&!inp.value.trim())});td.appendChild(inp);return td};
     const tdx=document.createElement('td');const rm=document.createElement('button');rm.type='button';rm.className='rm';rm.textContent='Remover';rm.addEventListener('click',()=>{revRows.splice(i,1);renderReview()});tdx.appendChild(rm);
-    tr.append(mk('t','horario','08:00','numeric'),mk('','nome','Nome do paciente'),mk('a','idade','idade','numeric'),tdx);
+    tr.append(mk('t','horario','08:00','numeric'),mk('','nome','Nome do paciente'),mk('a','idade','idade','numeric'),mk('c','convenio','Convênio'),tdx);
     tb.appendChild(tr);
   });
   $('#replaceWarn').hidden=!rows.length;
 }
-$('#btnAddRow').addEventListener('click',()=>{revRows.push({horario:'',nome:'',idade:'',duvida:false});renderReview();$('#review').hidden=false;const n=$('#revBody').lastElementChild?.querySelector('input');n&&n.focus()});
+$('#btnAddRow').addEventListener('click',()=>{revRows.push({horario:'',nome:'',idade:'',convenio:'',convOk:true,duvida:false});renderReview();$('#review').hidden=false;const n=$('#revBody').lastElementChild?.querySelector('input');n&&n.focus()});
 
 $('#btnPublish').addEventListener('click',async()=>{
-  const clean=revRows.map(r=>({horario:normTime(r.horario),nome:String(r.nome||'').trim(),idade:normAge(r.idade)})).filter(r=>r.nome);
+  const clean=revRows.map(r=>({horario:normTime(r.horario),nome:String(r.nome||'').trim(),idade:normAge(r.idade),convenio:String(r.convenio||'').trim()})).filter(r=>r.nome);
   const ps=$('#pubStatus');
   if(!clean.length){ps.textContent='Não há pacientes para publicar.';ps.className='status err';return}
   const bad=clean.filter(r=>!r.horario).length;
@@ -252,7 +267,7 @@ $('#btnPublish').addEventListener('click',async()=>{
     const batch=db.batch();
     old.forEach(d=>batch.delete(d.ref));
     const stamp=Date.now().toString(36);
-    clean.forEach((r,i)=>batch.set(db.collection('pacientes').doc(`${stamp}-${String(i).padStart(3,'0')}`),{horario:r.horario,nome:r.nome,idade:r.idade===''?null:Number(r.idade),chegou:null,liberado:null,chamado:null}));
+    clean.forEach((r,i)=>batch.set(db.collection('pacientes').doc(`${stamp}-${String(i).padStart(3,'0')}`),{horario:r.horario,nome:r.nome,idade:r.idade===''?null:Number(r.idade),convenio:r.convenio||null,chegou:null,liberado:null,chamado:null}));
     batch.set(db.collection('agenda').doc('dia'),{data:$('#dayDate').value||todayISO(),exemplo:false,publicadaEm:new Date().toISOString()});
     await batch.commit();
     ps.textContent='';$('#newPanel').hidden=true;$('#review').hidden=true;revRows=[];photoFile=null;$('#photo').value='';$('#thumb').hidden=true;$('#btnRead').disabled=true;
