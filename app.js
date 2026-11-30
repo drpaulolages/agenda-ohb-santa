@@ -48,7 +48,7 @@ function rowEl(p,now){
   /* etiquetas numa linha própria, separadas do nome: convênio (cor própria), tipo, situação e espera */
   const tags=document.createElement('div');tags.className='tags';
   if(p.convenio){const cv=document.createElement('span');cv.className='conv';cv.title='Convênio';cv.textContent=p.convenio;tags.appendChild(cv)}
-  if(p.tipo){const tp=document.createElement('span');tp.className='tipo';tp.textContent=p.tipo;tags.appendChild(tp)}
+  if(p.tipo){const tp=document.createElement('span');tp.className='tipo'+(p.tipo==='1ª vez'?' t1':p.tipo==='2ª vez'?' t2':'');tp.textContent=p.tipo;tags.appendChild(tp)}
   tags.appendChild(pill);
   if(w){const ws=document.createElement('span');ws.className='wait'+(w.late?' late':'');ws.textContent=w.txt;tags.appendChild(ws)}
   who.append(nm,sub,tags);
@@ -168,7 +168,8 @@ const fmtFone=d=>{d=String(d||'').replace(/\D/g,'');if(d.length===11)return `(${
 const CONN=['da','de','do','das','dos','e'];
 const titleCase=t=>t.toLowerCase().replace(/(^|\s)(\S)/g,(m,a,b)=>a+b.toUpperCase()).split(' ').map(w=>CONN.includes(w.toLowerCase())?w.toLowerCase():w).join(' ');
 /* convênios comuns; a chave é o nome sem acento e sem espaço */
-const CONVS=[['unimed','Unimed'],['bradesco','Bradesco Saúde'],['sulamerica','SulAmérica'],['amil','Amil'],['cassi','Cassi'],['geap','Geap'],['hapvida','Hapvida'],['notredame','NotreDame Intermédica'],['intermedica','NotreDame Intermédica'],['portoseguro','Porto Seguro'],['goldencross','Golden Cross'],['mediservice','Mediservice'],['postalsaude','Postal Saúde'],['saudecaixa','Saúde Caixa'],['petrobras','Petrobras'],['careplus','Care Plus'],['omint','Omint'],['allianz','Allianz'],['prevent','Prevent Senior'],['assefaz','Assefaz'],['capesesp','Capesesp'],['ipsemg','Ipsemg'],['iamspe','Iamspe'],['planserv','Planserv'],['fusex','FUSEx'],['sus','SUS'],['particular','Particular'],['cortesia','Cortesia']];
+const CONVS=[['unimed','Unimed'],['bradesco','Bradesco Saúde'],['sulamerica','SulAmérica'],['amil','Amil'],['cassi','Cassi'],['geap','Geap'],['hapvida','Hapvida'],['notredame','NotreDame Intermédica'],['intermedica','NotreDame Intermédica'],['portoseguro','Porto Seguro'],['goldencross','Golden Cross'],['mediservice','Mediservice'],['postalsaude','Postal Saúde'],['saudecaixa','Saúde Caixa'],['petrobras','Petrobras'],['careplus','Care Plus'],['omint','Omint'],['allianz','Allianz'],['prevent','Prevent Senior'],['assefaz','Assefaz'],['capesesp','Capesesp'],['ipsemg','Ipsemg'],['iamspe','Iamspe'],['planserv','Planserv'],['fusex','FUSEx'],['sus','SUS'],['particular','Particular'],['cortesia','Cortesia'],
+  ['inas','Inas'],['gdfsaude','GDF Saúde'],['senado','Senado Federal'],['camara','Câmara dos Deputados'],['stf','STF-Med'],['stj','STJ'],['tst','TST'],['trt','TRT'],['tjdft','TJDFT'],['planassiste','Plan-Assiste'],['mpu','Plan-Assiste MPU'],['fascal','Fascal'],['conab','Conab'],['serpro','Serpro'],['caixa','Saúde Caixa'],['correios','Postal Saúde'],['postal','Postal Saúde'],['realgrandeza','Real Grandeza'],['evida','E-Vida'],['proasa','Proasa'],['affego','Affego'],['casembrapa','Casembrapa'],['embrapa','Casembrapa'],['bacen','Bacen'],['pasa','Pasa'],['life','Life Empresarial'],['saudeservidor','Saúde Servidor'],['anafe','Anafe'],['fapes','Fapes'],['abet','Abet']];
 const convKey=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z]/g,'');
 function knownConv(t){const k=convKey(t);if(!k)return '';const hit=CONVS.find(([c])=>c.length<=5?k===c:k.startsWith(c));return hit?hit[1]:''}
 const NOISE=/^(paciente|nome|hor[aá]rio|idade|data|agenda|m[eé]dic|dr\.?|dra\.?|conv[eê]nio|tel|telefone|prontu[aá]rio|p[aá]gina|total|hospital|santa|lucia|ambulat)/i;
@@ -193,7 +194,7 @@ function parseLines(text){
     /* tolera erros comuns da leitura: "1º", "1°", "1a", "1*", "lª", "12 vez" (o ª lido como 2) e "consulta" no lugar de "vez" */
     const tv=rest.match(/(^|[^0-9A-Za-zÀ-ÿ])([12lI])(\2|2)?\s*[ªaº°o*?.]?\s*\.?\s*(vez|vcz|ves|consulta)(?![A-Za-zÀ-ÿ])/i)||rest.match(/(^|[^A-Za-zÀ-ÿ])(primeir[ao]|segund[ao])\s+(vez|consulta)(?![A-Za-zÀ-ÿ])/i);
     if(tv){tipo=/^(1|l|i|primeir[ao])$/i.test(tv[2])?'1ª vez':'2ª vez';rest=rest.slice(0,tv.index)+tv[1]+' '+rest.slice(tv.index+tv[0].length)}
-    else{const sg=rest.match(/(^|[^A-Za-zÀ-ÿ])(segu[a-zà-ÿ]{3,9}|acompanhamento|seg\.)(?![A-Za-zÀ-ÿ])/i);if(sg){tipo='Seguimento';rest=rest.slice(0,sg.index)+sg[1]+' '+rest.slice(sg.index+sg[0].length)}}
+    else{const sg=rest.match(/(^|[^A-Za-zÀ-ÿ])(segu(?!ros?(?![A-Za-zÀ-ÿ]))[a-zà-ÿ]{3,9}|acompanhamento|seg\.)(?![A-Za-zÀ-ÿ])/i);if(sg){tipo='Seguimento';rest=rest.slice(0,sg.index)+sg[1]+' '+rest.slice(sg.index+sg[0].length)}}
     const an=rest.match(/(\d{1,3})\s*[\/\\|.,]?\s*anos?(?![A-Za-zÀ-ÿ])/i);
     let idade='';
     let after='';
@@ -205,6 +206,9 @@ function parseLines(text){
     /* cada trecho entre separadores (- – — : ; , |) vira um candidato; o primeiro é o nome, o convênio é reconhecido pela lista ou é o último trecho */
     const clean=t=>{let k=t.replace(/[^A-Za-zÀ-ÿ']/g,' ').split(/\s+/).filter(Boolean).filter(w=>w.length>=3||CONN.includes(w.toLowerCase()));
       while(k.length&&CONN.includes(k[0].toLowerCase()))k.shift();while(k.length&&CONN.includes(k[k.length-1].toLowerCase()))k.pop();return k.join(' ')};
+    /* na agenda do hospital, depois do nome vem a palavra "Consulta" e depois o convênio: vira separador */
+    rest=rest.replace(/(^|[^A-Za-zÀ-ÿ])cons[uvl][l1iíj][t+]a(?![A-Za-zÀ-ÿ])/gi,'$1 - ');
+    after=after.replace(/(^|[^A-Za-zÀ-ÿ])cons[uvl][l1iíj][t+]a(?![A-Za-zÀ-ÿ])/gi,'$1 - ');
     const SEP=/[-–—:;,|]/;
     const before=rest.split(SEP).map(clean).filter(x=>x.length>=3);
     const later=after.replace(/\d+/g,' ').split(SEP).map(clean).filter(x=>x.length>=3);
