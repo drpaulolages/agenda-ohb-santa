@@ -22,6 +22,7 @@ img{max-width:100%}
   --accent:#3f6ead; --accent-soft:#e4eff9; --on-accent:#ffffff;
   --ok:#1f7a4d; --ok-soft:#e2f3ea; --warn:#a8620a; --warn-soft:#fbefdc; --bad:#b3261e; --bad-soft:#fbe4e2;
   --idle:#5a6e8c; --idle-soft:#eef2f7;
+  --plan:#0e7c74; --on-plan:#ffffff;
   --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
   --f-head:"IBM Plex Sans Condensed","IBM Plex Sans",system-ui,sans-serif;
   --f-num:"IBM Plex Mono",ui-monospace,Menlo,monospace;
@@ -30,12 +31,12 @@ img{max-width:100%}
   --bg:#101a24; --surface:#172634; --ink:#e3edf5; --muted:#9fb3c8; --line:#2a3d50;
   --accent:#71b5e3; --accent-soft:#1b3a55; --on-accent:#0d1924;
   --ok:#5cc98f; --ok-soft:#14322a; --warn:#e8a64a; --warn-soft:#3a2a12; --bad:#f08b83; --bad-soft:#3d1a18;
-  --idle:#a9bdd6; --idle-soft:#1e2c3c; color-scheme:dark}}
+  --idle:#a9bdd6; --idle-soft:#1e2c3c; --plan:#3cc4b4; --on-plan:#0b1d1b; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#101a24; --surface:#172634; --ink:#e3edf5; --muted:#9fb3c8; --line:#2a3d50;
   --accent:#71b5e3; --accent-soft:#1b3a55; --on-accent:#0d1924;
   --ok:#5cc98f; --ok-soft:#14322a; --warn:#e8a64a; --warn-soft:#3a2a12; --bad:#f08b83; --bad-soft:#3d1a18;
-  --idle:#a9bdd6; --idle-soft:#1e2c3c; color-scheme:dark}
+  --idle:#a9bdd6; --idle-soft:#1e2c3c; --plan:#3cc4b4; --on-plan:#0b1d1b; color-scheme:dark}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45}
@@ -87,8 +88,9 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .who{min-width:0;display:grid;gap:2px}
 .who .nm{font-weight:600;font-size:1.02rem;overflow-wrap:anywhere}
 .who .sub{font-size:.84rem;color:var(--muted);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.who .sub .wait{font-weight:600}
-.who .sub .wait.late{color:var(--bad)}
+.who .tags{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:.84rem;color:var(--muted);margin-top:3px}
+.who .tags .wait{font-weight:600}
+.who .tags .wait.late{color:var(--bad)}
 .steps{display:flex;gap:6px}
 .step{display:grid;justify-items:center;gap:1px;min-width:92px;padding:7px 8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:.8rem;font-weight:600;line-height:1.2}
 .step .t{font-family:var(--f-num);font-size:.78rem;font-weight:500;color:var(--muted)}
@@ -142,8 +144,8 @@ table.review input.f{min-width:140px;font-family:var(--f-num)}
 .who .sub .fone{font-family:var(--f-num);color:var(--accent);text-decoration:none;font-size:.84rem}
 .who .sub .fone:hover{text-decoration:underline}
 table.review select{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
-.who .sub .tipo{font-weight:600;color:var(--accent);background:var(--accent-soft);padding:1px 8px;border-radius:99px;font-size:.78rem}
-.who .sub .conv{font-weight:600;color:var(--ink);background:var(--idle-soft);padding:1px 8px;border-radius:99px;font-size:.78rem}
+.who .tags .tipo{font-weight:600;color:var(--accent);background:var(--accent-soft);padding:1px 8px;border-radius:99px;font-size:.78rem}
+.who .tags .conv{font-weight:700;color:var(--on-plan);background:var(--plan);padding:3px 10px;border-radius:6px;font-size:.76rem;letter-spacing:.03em;text-transform:uppercase;box-shadow:0 1px 2px rgba(0,0,0,.15)}
 table.review input.flag{border-color:var(--warn);background:var(--warn-soft)}
 table.review .rm{border:none;background:none;color:var(--bad);font-weight:600;padding:6px}
 .warnbox{background:var(--warn-soft);border-left:4px solid var(--warn);padding:9px 13px;border-radius:6px;font-size:.88rem}
@@ -223,6 +225,6 @@ table.review .rm{border:none;background:none;color:var(--bad);font-weight:600;pa
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.0/dist/tesseract.min.js"></script>
 <script src="firebase-config.js"></script>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

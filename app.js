@@ -45,11 +45,13 @@ function rowEl(p,now){
   const pill=document.createElement('span');pill.className='st-pill st-'+s;pill.textContent=ST_TXT[s];
   sub.append(age);
   if(p.telefone){const tl=document.createElement('a');tl.className='fone';tl.href='tel:'+String(p.telefone).replace(/[^0-9+]/g,'');tl.textContent=p.telefone;sub.appendChild(tl)}
-  if(p.tipo){const tp=document.createElement('span');tp.className='tipo';tp.textContent=p.tipo;sub.appendChild(tp)}
-  if(p.convenio){const cv=document.createElement('span');cv.className='conv';cv.textContent=p.convenio;sub.appendChild(cv)}
-  sub.appendChild(pill);
-  if(w){const ws=document.createElement('span');ws.className='wait'+(w.late?' late':'');ws.textContent=w.txt;sub.appendChild(ws)}
-  who.append(nm,sub);
+  /* etiquetas numa linha própria, separadas do nome: convênio (cor própria), tipo, situação e espera */
+  const tags=document.createElement('div');tags.className='tags';
+  if(p.convenio){const cv=document.createElement('span');cv.className='conv';cv.title='Convênio';cv.textContent=p.convenio;tags.appendChild(cv)}
+  if(p.tipo){const tp=document.createElement('span');tp.className='tipo';tp.textContent=p.tipo;tags.appendChild(tp)}
+  tags.appendChild(pill);
+  if(w){const ws=document.createElement('span');ws.className='wait'+(w.late?' late':'');ws.textContent=w.txt;tags.appendChild(ws)}
+  who.append(nm,sub,tags);
   const steps=document.createElement('div');steps.className='steps';
   STEPS.forEach(([k,label],i)=>{
     const b=document.createElement('button');b.type='button';b.className='step';
