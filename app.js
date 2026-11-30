@@ -44,6 +44,7 @@ function rowEl(p,now){
   const age=document.createElement('span');age.textContent=p.idade!=null&&p.idade!==''?`${p.idade} anos`:'idade não informada';
   const pill=document.createElement('span');pill.className='st-pill st-'+s;pill.textContent=ST_TXT[s];
   sub.append(age);
+  if(p.tipo){const tp=document.createElement('span');tp.className='tipo';tp.textContent=p.tipo;sub.appendChild(tp)}
   if(p.convenio){const cv=document.createElement('span');cv.className='conv';cv.textContent=p.convenio;sub.appendChild(cv)}
   sub.appendChild(pill);
   if(w){const ws=document.createElement('span');ws.className='wait'+(w.late?' late':'');ws.textContent=w.txt;sub.appendChild(ws)}
@@ -159,6 +160,7 @@ async function prepImage(file,mode){
   return c;
 }
 
+const TIPOS=['1ª vez','2ª vez','Seguimento'];
 const CONN=['da','de','do','das','dos','e'];
 const titleCase=t=>t.toLowerCase().replace(/(^|\s)(\S)/g,(m,a,b)=>a+b.toUpperCase()).split(' ').map(w=>CONN.includes(w.toLowerCase())?w.toLowerCase():w).join(' ');
 /* convênios comuns; a chave é o nome sem acento e sem espaço */
@@ -178,6 +180,11 @@ function parseLines(text){
     /* tudo antes do horário é sujeira da leitura; depois de "anos" também */
     let rest=line.slice(line.indexOf(tm[0])+tm[0].length);
     let forte=false;
+    /* tipo de consulta: 1ª vez, 2ª vez ou seguimento (lido e tirado da linha antes da idade) */
+    let tipo='';
+    const tv=rest.match(/(^|[^0-9A-Za-zÀ-ÿ])([12])\s*[ªaº°o]?\s*\.?\s*vez(?![A-Za-zÀ-ÿ])/i)||rest.match(/(^|[^A-Za-zÀ-ÿ])(primeira|segunda)\s+vez(?![A-Za-zÀ-ÿ])/i);
+    if(tv){tipo=/^(1|primeira)$/i.test(tv[2])?'1ª vez':'2ª vez';rest=rest.slice(0,tv.index)+tv[1]+' '+rest.slice(tv.index+tv[0].length)}
+    else{const sg=rest.match(/(^|[^A-Za-zÀ-ÿ])(seguimento|acompanhamento|seg\.)(?![A-Za-zÀ-ÿ])/i);if(sg){tipo='Seguimento';rest=rest.slice(0,sg.index)+sg[1]+' '+rest.slice(sg.index+sg[0].length)}}
     const an=rest.match(/(\d{1,3})\s*[\/\\|.,]?\s*anos?(?![A-Za-zÀ-ÿ])/i);
     let idade='';
     let after='';
@@ -203,7 +210,7 @@ function parseLines(text){
     if(!convOk&&all.length)convenio=titleCase(all[all.length-1]);
     if(!nome||nome.length<4||NOISE.test(nome))return;
     const pretty=titleCase(nome);
-    out.push({horario,nome:pretty,idade,convenio,convOk,forte,duvida:!idade||nome.split(' ').length<2});
+    out.push({horario,nome:pretty,idade,convenio,convOk,tipo,forte,duvida:!idade||nome.split(' ').length<2});
   });
   return out;
 }
@@ -244,19 +251,22 @@ function renderReview(){
   const tb=$('#revBody');tb.textContent='';
   revRows.forEach((r,i)=>{
     const tr=document.createElement('tr');
+    const mkTipo=()=>{const td=document.createElement('td');const sel=document.createElement('select');sel.id=`rev-tipo-${i}`;sel.setAttribute('aria-label','Tipo de consulta');
+      [['','—'],...TIPOS.map(t=>[t,t])].forEach(([v,l])=>{const o=document.createElement('option');o.value=v;o.textContent=l;sel.appendChild(o)});
+      sel.value=r.tipo||'';sel.addEventListener('change',()=>{r.tipo=sel.value});td.appendChild(sel);return td};
     const mk=(cls,key,ph,mode)=>{const td=document.createElement('td');const inp=document.createElement('input');inp.className=cls;inp.value=r[key];inp.placeholder=ph;inp.id=`rev-${key}-${i}`;if(mode)inp.inputMode=mode;inp.setAttribute('aria-label',ph);
       if(key==='convenio'?(r.convenio&&r.convOk===false):(!r[key]||(r.duvida&&key==='nome')))inp.classList.add('flag');
       inp.addEventListener('input',()=>{r[key]=inp.value;inp.classList.toggle('flag',key!=='convenio'&&!inp.value.trim())});td.appendChild(inp);return td};
     const tdx=document.createElement('td');const rm=document.createElement('button');rm.type='button';rm.className='rm';rm.textContent='Remover';rm.addEventListener('click',()=>{revRows.splice(i,1);renderReview()});tdx.appendChild(rm);
-    tr.append(mk('t','horario','08:00','numeric'),mk('','nome','Nome do paciente'),mk('a','idade','idade','numeric'),mk('c','convenio','Convênio'),tdx);
+    tr.append(mk('t','horario','08:00','numeric'),mk('','nome','Nome do paciente'),mk('a','idade','idade','numeric'),mk('c','convenio','Convênio'),mkTipo(),tdx);
     tb.appendChild(tr);
   });
   $('#replaceWarn').hidden=!rows.length;
 }
-$('#btnAddRow').addEventListener('click',()=>{revRows.push({horario:'',nome:'',idade:'',convenio:'',convOk:true,duvida:false});renderReview();$('#review').hidden=false;const n=$('#revBody').lastElementChild?.querySelector('input');n&&n.focus()});
+$('#btnAddRow').addEventListener('click',()=>{revRows.push({horario:'',nome:'',idade:'',convenio:'',convOk:true,tipo:'',duvida:false});renderReview();$('#review').hidden=false;const n=$('#revBody').lastElementChild?.querySelector('input');n&&n.focus()});
 
 $('#btnPublish').addEventListener('click',async()=>{
-  const clean=revRows.map(r=>({horario:normTime(r.horario),nome:String(r.nome||'').trim(),idade:normAge(r.idade),convenio:String(r.convenio||'').trim()})).filter(r=>r.nome);
+  const clean=revRows.map(r=>({horario:normTime(r.horario),nome:String(r.nome||'').trim(),idade:normAge(r.idade),convenio:String(r.convenio||'').trim(),tipo:TIPOS.includes(r.tipo)?r.tipo:''})).filter(r=>r.nome);
   const ps=$('#pubStatus');
   if(!clean.length){ps.textContent='Não há pacientes para publicar.';ps.className='status err';return}
   const bad=clean.filter(r=>!r.horario).length;
@@ -267,7 +277,7 @@ $('#btnPublish').addEventListener('click',async()=>{
     const batch=db.batch();
     old.forEach(d=>batch.delete(d.ref));
     const stamp=Date.now().toString(36);
-    clean.forEach((r,i)=>batch.set(db.collection('pacientes').doc(`${stamp}-${String(i).padStart(3,'0')}`),{horario:r.horario,nome:r.nome,idade:r.idade===''?null:Number(r.idade),convenio:r.convenio||null,chegou:null,liberado:null,chamado:null}));
+    clean.forEach((r,i)=>batch.set(db.collection('pacientes').doc(`${stamp}-${String(i).padStart(3,'0')}`),{horario:r.horario,nome:r.nome,idade:r.idade===''?null:Number(r.idade),convenio:r.convenio||null,tipo:r.tipo||null,chegou:null,liberado:null,chamado:null}));
     batch.set(db.collection('agenda').doc('dia'),{data:$('#dayDate').value||todayISO(),exemplo:false,publicadaEm:new Date().toISOString()});
     await batch.commit();
     ps.textContent='';$('#newPanel').hidden=true;$('#review').hidden=true;revRows=[];photoFile=null;$('#photo').value='';$('#thumb').hidden=true;$('#btnRead').disabled=true;

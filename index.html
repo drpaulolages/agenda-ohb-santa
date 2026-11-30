@@ -131,13 +131,15 @@ footer{font-size:.8rem;color:var(--muted)}
 .status{font-size:.9rem;color:var(--muted)}
 .status.err{color:var(--bad);font-weight:600}
 .review-wrap{overflow-x:auto}
-table.review{border-collapse:collapse;width:100%;min-width:560px;font-size:.92rem}
+table.review{border-collapse:collapse;width:100%;min-width:680px;font-size:.92rem}
 table.review th{text-align:left;font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:4px 6px;border-bottom:1px solid var(--line)}
 table.review td{padding:4px 6px;border-bottom:1px solid var(--line)}
 table.review input{font:inherit;width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
 table.review input.t{width:80px;font-family:var(--f-num)}
 table.review input.a{width:64px;font-family:var(--f-num)}
 table.review input.c{min-width:120px}
+table.review select{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.who .sub .tipo{font-weight:600;color:var(--accent);background:var(--accent-soft);padding:1px 8px;border-radius:99px;font-size:.78rem}
 .who .sub .conv{font-weight:600;color:var(--ink);background:var(--idle-soft);padding:1px 8px;border-radius:99px;font-size:.78rem}
 table.review input.flag{border-color:var(--warn);background:var(--warn-soft)}
 table.review .rm{border:none;background:none;color:var(--bad);font-weight:600;padding:6px}
@@ -187,7 +189,7 @@ table.review .rm{border:none;background:none;color:var(--bad);font-weight:600;pa
     <div class="actions"><button type="button" class="btn primary" id="btnRead" disabled>Ler a lista</button><button type="button" class="btn" id="btnStop" hidden>Parar</button><span class="status" id="readStatus" aria-live="polite">Tire a foto com a folha inteira no quadro, reta e bem iluminada.</span></div>
     <div id="review" hidden style="display:grid;gap:10px">
       <p class="note" style="margin:0">Confira os dados lidos. Corrija o que estiver errado, remova linhas que não são pacientes e acrescente quem faltou. Campos em amarelo merecem atenção.</p>
-      <div class="review-wrap"><table class="review"><thead><tr><th>Horário</th><th>Nome</th><th>Idade</th><th>Convênio</th><th></th></tr></thead><tbody id="revBody"></tbody></table></div>
+      <div class="review-wrap"><table class="review"><thead><tr><th>Horário</th><th>Nome</th><th>Idade</th><th>Convênio</th><th>Tipo</th><th></th></tr></thead><tbody id="revBody"></tbody></table></div>
       <div class="actions"><button type="button" class="btn" id="btnAddRow">Acrescentar paciente</button></div>
       <div class="warnbox" id="replaceWarn">Publicar apaga a agenda que está na tela agora, com todas as marcações, e coloca esta no lugar para toda a equipe.</div>
       <div class="actions"><button type="button" class="btn danger" id="btnPublish">Publicar agenda</button><span class="status" id="pubStatus" aria-live="polite"></span></div>
@@ -218,6 +220,6 @@ table.review .rm{border:none;background:none;color:var(--bad);font-weight:600;pa
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.0/dist/tesseract.min.js"></script>
 <script src="firebase-config.js"></script>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
