@@ -8,8 +8,8 @@ let rows=[], filter=null, db=null, pending={}, armed=null, armTimer=null, meta={
 const hhmm=iso=>{if(!iso)return '';const d=new Date(iso);return d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})};
 const mins=(a,b)=>Math.max(0,Math.round((b-a)/60000));
 const fmtMin=m=>m<60?`${m} min`:`${Math.floor(m/60)}h${String(m%60).padStart(2,'0')}`;
-function state(p){if(p.chamado)return 'done';if(p.liberado)return 'ready';if(p.chegou)return 'wait';return 'idle'}
-const ST_TXT={idle:'Agendado',wait:'Aguardando enfermagem',ready:'Aguardando médico',done:'Chamado'};
+function state(p){if(p.faltou)return 'noshow';if(p.chamado)return 'done';if(p.liberado)return 'ready';if(p.chegou)return 'wait';return 'idle'}
+const ST_TXT={noshow:'Não compareceu',idle:'Agendado',wait:'Aguardando enfermagem',ready:'Aguardando médico',done:'Chamado'};
 
 function waitInfo(p,now){
   const s=state(p);
@@ -21,8 +21,8 @@ function waitInfo(p,now){
 
 function render(){
   const now=new Date();
-  const counts={idle:0,wait:0,ready:0,done:0};let tot=0,n=0;
-  rows.forEach(p=>{counts[state(p)]++;if(p.chegou&&p.chamado){tot+=mins(new Date(p.chegou),new Date(p.chamado));n++}});
+  const counts={idle:0,wait:0,ready:0,done:0,noshow:0};let tot=0,n=0;
+  rows.forEach(p=>{counts[state(p)]++;if(!p.faltou&&p.chegou&&p.chamado){tot+=mins(new Date(p.chegou),new Date(p.chamado));n++}});
   Object.keys(counts).forEach(k=>$('#c-'+k).textContent=counts[k]);
   $('#c-avg').textContent=n?fmtMin(Math.round(tot/n)):'—';
   document.querySelectorAll('#summary [data-f]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.f===filter)));
@@ -42,7 +42,7 @@ function rowEl(p,now){
   const nm=document.createElement('div');nm.className='nm';nm.textContent=p.nome||'(sem nome)';
   const sub=document.createElement('div');sub.className='sub';
   const age=document.createElement('span');age.textContent=p.idade!=null&&p.idade!==''?`${p.idade} anos`:'';
-  const pill=document.createElement('span');pill.className='st-pill st-'+s;pill.textContent=ST_TXT[s];
+  const pill=document.createElement('span');pill.className='st-pill st-'+s;pill.textContent=s==='noshow'?`Não compareceu · ${hhmm(p.faltou)}`:ST_TXT[s];
   sub.append(age);
   if(p.telefone){const tl=document.createElement('a');tl.className='fone';tl.href='tel:'+String(p.telefone).replace(/[^0-9+]/g,'');tl.textContent=p.telefone;sub.appendChild(tl)}
   /* etiquetas numa linha própria, separadas do nome: convênio (cor própria), tipo, situação e espera */
@@ -54,6 +54,14 @@ function rowEl(p,now){
   if(!sub.textContent.trim())sub.hidden=true;
   who.append(nm,sub,tags);
   const steps=document.createElement('div');steps.className='steps';
+  if(s==='noshow'){
+    const key=p.id+':faltou';const b=document.createElement('button');b.type='button';b.className='step noshow-undo'+(armed===key?' confirm':'');
+    const l=document.createElement('span');const tt=document.createElement('span');tt.className='t';
+    l.textContent=armed===key?'Desfazer falta?':'Desfazer falta';tt.textContent=armed===key?'toque de novo':'paciente chegou';
+    b.append(l,tt);b.disabled=!!pending[p.id];b.setAttribute('aria-label',`Desfazer falta de ${p.nome}`);
+    b.addEventListener('click',()=>onNoShow(p,true,key));steps.appendChild(b);
+    r.append(t,who,steps);return r;
+  }
   STEPS.forEach(([k,label],i)=>{
     const b=document.createElement('button');b.type='button';b.className='step';
     const done=!!p[k];const prevOk=i===0||!!p[STEPS[i-1][0]];const nextDone=i<2&&!!p[STEPS[i+1][0]];
@@ -69,7 +77,25 @@ function rowEl(p,now){
     b.addEventListener('click',()=>onStep(p,k,done,key));
     steps.appendChild(b);
   });
+  if(!p.chamado){
+    const key=p.id+':faltou';const b=document.createElement('button');b.type='button';b.className='step noshow'+(armed===key?' confirm':'');
+    const l=document.createElement('span');const tt=document.createElement('span');tt.className='t';
+    l.textContent=armed===key?'Confirmar falta?':'Faltou';tt.textContent=armed===key?'toque de novo':'não compareceu';
+    b.append(l,tt);b.disabled=!!pending[p.id];b.setAttribute('aria-label',`Marcar ${p.nome} como não compareceu`);
+    b.addEventListener('click',()=>onNoShow(p,false,key));steps.appendChild(b);
+  }
   r.append(t,who,steps);return r;
+}
+
+/* falta: pede um segundo toque para confirmar, nos dois sentidos */
+async function onNoShow(p,undo,key){
+  if(!db)return;
+  if(armed!==key){armed=key;clearTimeout(armTimer);armTimer=setTimeout(()=>{armed=null;render()},4000);render();return}
+  armed=null;clearTimeout(armTimer);
+  pending[p.id]=true;render();
+  try{await db.collection('pacientes').doc(p.id).update({faltou:undo?null:new Date().toISOString()})}
+  catch(e){showBanner(e&&e.code==='permission-denied'?'Sua sessão expirou. Toque em "Sair" e entre de novo.':'Não foi possível salvar agora. Confira a internet e tente de novo.')}
+  finally{delete pending[p.id];render()}
 }
 
 async function onStep(p,k,done,key){
@@ -304,7 +330,7 @@ $('#btnPublish').addEventListener('click',async()=>{
     const batch=db.batch();
     old.forEach(d=>batch.delete(d.ref));
     const stamp=Date.now().toString(36);
-    clean.forEach((r,i)=>batch.set(db.collection('pacientes').doc(`${stamp}-${String(i).padStart(3,'0')}`),{horario:r.horario,nome:r.nome,idade:r.idade===''?null:Number(r.idade),convenio:r.convenio||null,tipo:r.tipo||null,telefone:r.telefone||null,chegou:null,liberado:null,chamado:null}));
+    clean.forEach((r,i)=>batch.set(db.collection('pacientes').doc(`${stamp}-${String(i).padStart(3,'0')}`),{horario:r.horario,nome:r.nome,idade:r.idade===''?null:Number(r.idade),convenio:r.convenio||null,tipo:r.tipo||null,telefone:r.telefone||null,chegou:null,liberado:null,chamado:null,faltou:null}));
     batch.set(db.collection('agenda').doc('dia'),{data:$('#dayDate').value||todayISO(),exemplo:false,publicadaEm:new Date().toISOString()});
     await batch.commit();
     ps.textContent='';$('#newPanel').hidden=true;$('#review').hidden=true;revRows=[];photoFile=null;$('#photo').value='';$('#thumb').hidden=true;$('#btnRead').disabled=true;
