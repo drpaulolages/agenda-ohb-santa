@@ -138,6 +138,12 @@ footer{font-size:.8rem;color:var(--muted)}
 .thumb{max-height:120px;max-width:100%;border-radius:6px;border:1px solid var(--line);display:block}
 .field{display:grid;gap:4px}
 .field input{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.addgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.addgrid .wide{grid-column:1/-1}
+.addgrid .field{min-width:0}
+.addgrid input,.addgrid select{width:100%;min-width:0;box-sizing:border-box}
+.field select{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.field input.flag{border-color:var(--bad)}
 .actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .status{font-size:.9rem;color:var(--muted)}
 .status.err{color:var(--bad);font-weight:600}
@@ -192,8 +198,21 @@ table.review .rm{border:none;background:none;color:var(--bad);font-weight:600;pa
   <div id="app" hidden style="display:grid;gap:16px">
   <div class="dayline" id="appTop">
     <h2 id="dayTitle">Agenda de hoje</h2>
-    <div class="meta"><span class="tag" id="exTag" hidden>Dados de exemplo</span><span class="tag" id="syncTag">Conectando…</span><button type="button" class="btn primary" id="btnNew" hidden>Nova agenda do dia</button></div>
+    <div class="meta"><span class="tag" id="exTag" hidden>Dados de exemplo</span><span class="tag" id="syncTag">Conectando…</span><button type="button" class="btn" id="btnAdd" hidden>+ Acrescentar paciente</button><button type="button" class="btn primary" id="btnNew" hidden>Nova agenda do dia</button></div>
   </div>
+
+  <section class="panel" id="addPanel" hidden aria-labelledby="ap-h">
+    <div class="dayline"><h3 id="ap-h">Acrescentar paciente à agenda de hoje</h3><button type="button" class="btn" id="btnAddClose">Fechar</button></div>
+    <form id="addForm" class="addgrid" novalidate>
+      <div class="field"><label class="lbl" for="adHora">Horário</label><input id="adHora" type="time" required></div>
+      <div class="field wide"><label class="lbl" for="adNome">Nome do paciente</label><input id="adNome" autocomplete="off" required></div>
+      <div class="field"><label class="lbl" for="adIdade">Idade</label><input id="adIdade" inputmode="numeric" maxlength="3"></div>
+      <div class="field"><label class="lbl" for="adFone">Telefone</label><input id="adFone" type="tel" inputmode="tel"></div>
+      <div class="field"><label class="lbl" for="adConv">Convênio</label><input id="adConv" autocomplete="off"></div>
+      <div class="field"><label class="lbl" for="adTipo">Tipo de consulta</label><select id="adTipo"><option value="">—</option><option>1ª vez</option><option>2ª vez</option><option>Seguimento</option></select></div>
+      <div class="actions wide"><button type="submit" class="btn primary" id="btnAddSave">Acrescentar à agenda</button><span class="status" id="addStatus" aria-live="polite">Entra na lista na ordem do horário, sem apagar nada, e aparece na hora para toda a equipe.</span></div>
+    </form>
+  </section>
 
   <section class="panel" id="newPanel" hidden aria-labelledby="np-h">
     <div class="dayline"><h3 id="np-h">Nova agenda do dia</h3><button type="button" class="btn" id="btnCancel">Fechar</button></div>
@@ -237,6 +256,6 @@ table.review .rm{border:none;background:none;color:var(--bad);font-weight:600;pa
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.0/dist/tesseract.min.js"></script>
 <script src="firebase-config.js"></script>
-<script src="app.js?v=11"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>

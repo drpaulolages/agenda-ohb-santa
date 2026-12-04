@@ -137,7 +137,7 @@ function boot(){
   try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
   firebase.auth().onAuthStateChanged(u=>{
     $('#loginPanel').hidden=!!u;$('#app').hidden=!u;
-    if(u){subscribe();$('#btnNew').hidden=false}
+    if(u){subscribe();$('#btnNew').hidden=false;$('#btnAdd').hidden=false}
     else{unsubs.forEach(f=>f());unsubs=[];rows=[]}
   });
 }
@@ -155,7 +155,7 @@ const todayISO=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.get
 const normTime=v=>{const m=String(v||'').trim().match(/^(\d{1,2})\s*[:hH.]\s*(\d{2})?/);if(!m)return '';const h=+m[1],mi=+(m[2]||0);if(h>23||mi>59)return '';return `${String(h).padStart(2,'0')}:${String(mi).padStart(2,'0')}`};
 const normAge=v=>{const n=parseInt(String(v??'').replace(/\D/g,''),10);return isNaN(n)||n>120?'':String(n)};
 
-$('#btnNew').addEventListener('click',()=>{const p=$('#newPanel');p.hidden=false;$('#dayDate').value=$('#dayDate').value||todayISO();p.scrollIntoView({block:'start',behavior:'smooth'})});
+$('#btnNew').addEventListener('click',()=>{const p=$('#newPanel');p.hidden=false;$('#addPanel').hidden=true;$('#dayDate').value=$('#dayDate').value||todayISO();p.scrollIntoView({block:'start',behavior:'smooth'})});
 $('#btnCancel').addEventListener('click',()=>{stopFlag=true;$('#newPanel').hidden=true});
 $('#photo').addEventListener('change',e=>{
   photoFile=e.target.files&&e.target.files[0]||null;
@@ -337,6 +337,24 @@ $('#btnPublish').addEventListener('click',async()=>{
     setRead('Tire a foto com a folha inteira no quadro, reta e bem iluminada.');filter=null;
     window.scrollTo({top:0,behavior:'smooth'});
   }catch(e){ps.className='status err';const c=(e&&e.code)||'';ps.textContent=c==='permission-denied'?'O banco recusou a gravação. No Firebase, confira se as regras do Firestore foram publicadas. (erro: permission-denied)':(c==='not-found'||c==='failed-precondition')?'O banco de dados ainda não foi criado no Firebase. Crie o Firestore e tente de novo. (erro: '+c+')':'Não foi possível publicar. Confira a internet e tente de novo.'+(c?' (erro: '+c+')':'')}
+  finally{btn.disabled=false}
+});
+
+/* ---------- acrescentar paciente avulso ---------- */
+$('#btnAdd').addEventListener('click',()=>{const p=$('#addPanel');p.hidden=false;$('#newPanel').hidden=true;p.scrollIntoView({block:'start',behavior:'smooth'});setTimeout(()=>$('#adHora').focus(),300)});
+$('#btnAddClose').addEventListener('click',()=>{$('#addPanel').hidden=true});
+$('#addForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const st=$('#addStatus'),hora=normTime($('#adHora').value),nome=$('#adNome').value.trim().replace(/\s+/g,' ');
+  $('#adHora').classList.toggle('flag',!hora);$('#adNome').classList.toggle('flag',!nome);
+  if(!hora||!nome){st.className='status err';st.textContent=!hora?'Informe o horário (ex.: 09:30).':'Informe o nome do paciente.';return}
+  const idade=normAge($('#adIdade').value),fone=$('#adFone').value.trim(),conv=$('#adConv').value.trim(),tipo=$('#adTipo').value;
+  const btn=$('#btnAddSave');btn.disabled=true;st.className='status';st.textContent='Salvando…';
+  try{
+    await db.collection('pacientes').doc(`${Date.now().toString(36)}-m`).set({horario:hora,nome,idade:idade===''?null:Number(idade),convenio:conv||null,tipo:TIPOS.includes(tipo)?tipo:null,telefone:fone?(fone.replace(/\D/g,'').length>=8?fmtFone(fone):fone):null,chegou:null,liberado:null,chamado:null,faltou:null,manual:true});
+    if(!meta.data)await db.collection('agenda').doc('dia').set({data:todayISO(),exemplo:false,publicadaEm:new Date().toISOString()},{merge:true});
+    $('#addForm').reset();st.textContent=`Pronto: ${nome} entrou na agenda às ${hora}.`;filter=null;render();
+  }catch(err){st.className='status err';st.textContent='Não foi possível salvar. Confira a internet e tente de novo.'+((err&&err.code)?' (erro: '+err.code+')':'')}
   finally{btn.disabled=false}
 });
 
